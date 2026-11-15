@@ -607,6 +607,7 @@ export async function handleApiRequest(req, res, next) {
       'Cache-Control': 'no-cache, no-transform',
       'Connection': 'keep-alive',
       'X-Content-Type-Options': 'nosniff',
+      'X-Accel-Buffering': 'no',
     });
     res.write('retry: 3000\n\n');
 

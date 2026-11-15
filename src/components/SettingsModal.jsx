@@ -326,7 +326,8 @@ export const SettingsModal = ({
         </div>
 
         {/* Footer */}
-        <div className="p-3 border-t border-neutral-200/80 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-850/50 flex justify-end">
+        <div className="p-3 border-t border-neutral-200/80 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-850/50 flex items-center justify-between">
+          <span className="text-[11px] text-neutral-400 font-medium tracking-wide">Drachma v1.1.0</span>
           <button
             onClick={onClose}
             className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 hover:opacity-90"

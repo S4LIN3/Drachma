@@ -144,7 +144,7 @@ export const clearAllData = () => {
 
 export const exportDataAsJSON = (recurringItems, mealTracker, expenses, settings) => {
   const exportPayload = {
-    version: '1.0',
+    version: '1.1.0',
     exportedAt: new Date().toISOString(),
     recurringItems: recurringItems || [],
     mealTracker: mealTracker || [],
