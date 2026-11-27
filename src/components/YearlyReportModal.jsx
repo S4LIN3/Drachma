@@ -12,6 +12,7 @@ import ExcelJS from 'exceljs';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { DEJAVU_SANS_NORMAL, DEJAVU_SANS_BOLD } from '../utils/fontData';
+import { sanitizeSpreadsheetCell } from '../utils/exportReports';
 
 const CURRENT_YEAR = new Date().getFullYear();
 const YEAR_OPTIONS = Array.from({ length: 10 }, (_, i) => CURRENT_YEAR - i);
@@ -222,7 +223,7 @@ async function exportYearlyExcel(reportData, currency) {
   ws.columns = [{ width: 36 }, { width: 22 }, { width: 16 }];
   ws.addRow(['ANNUAL FINANCIAL EXPENSE REPORT', '']);
   ws.addRow(['Report Period', `Year ${year}`]);
-  ws.addRow(['User', `${user.name} (${user.email})`]);
+  ws.addRow(['User', sanitizeSpreadsheetCell(`${user.name} (${user.email})`)]);
   ws.addRow(['Generated On', (generatedAt || new Date().toISOString()).slice(0, 10)]);
   ws.addRow(['Currency', `${currency} (${sym})`]);
   ws.addRow(['', '']);

@@ -20,7 +20,8 @@ let ephemeralDevSecret = null;
 
 function getJwtSecret() {
   const secret = process.env.JWT_SECRET;
-  if (secret && secret.trim().length >= 16) {
+  const minLength = process.env.NODE_ENV === 'production' ? 32 : 16;
+  if (secret && secret.trim().length >= minLength) {
     return secret.trim();
   }
 

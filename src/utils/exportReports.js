@@ -7,6 +7,14 @@ import { getCategoryMeta } from '../constants/categories';
 import { DEJAVU_SANS_NORMAL, DEJAVU_SANS_BOLD } from './fontData';
 
 /**
+ * Neutralizes spreadsheet formula injection (CWE-1236) for text cells.
+ */
+export const sanitizeSpreadsheetCell = (val) => {
+  if (typeof val !== 'string') return val;
+  return /^[=+\-@\t\r]/.test(val) ? `'${val}` : val;
+};
+
+/**
  * Formats a currency amount with correct Indian numbering and attached symbol without broken spacing.
  * Examples: ₹1,130, ₹240, ₹80, ₹10, ₹18, ₹565, ₹37.67, ₹0
  */
@@ -115,7 +123,7 @@ export const exportMonthToExcel = async ({
   wsSummary.addRow(['', '']);
   wsSummary.addRow(['RECURRING MEALS SUMMARY', 'TOTAL AMOUNT']);
   Object.entries(monthlyStats.mealTypeTotals || {}).forEach(([name, amount]) => {
-    wsSummary.addRow([name, `${currencySymbol} ${amount}`]);
+    wsSummary.addRow([sanitizeSpreadsheetCell(name), `${currencySymbol} ${amount}`]);
   });
 
   // ----------------------------------------------------
@@ -149,12 +157,12 @@ export const exportMonthToExcel = async ({
     wsDaily.addRow({
       date: formatReportDate(dateStr),
       day: getDayOfWeekName(dateStr),
-      meals: mealNames,
+      meals: sanitizeSpreadsheetCell(mealNames),
       mealCost: dayData.dailyMealTotal,
       miscCount: dayData.expenses.length,
       miscCost: dayData.dailyMiscTotal,
       dailyTotal: dayData.dailyOverallTotal,
-      notes: dayData.notes || '',
+      notes: sanitizeSpreadsheetCell(dayData.notes || ''),
     });
   }
 
@@ -180,12 +188,12 @@ export const exportMonthToExcel = async ({
     const meta = getCategoryMeta(exp.category);
     wsMisc.addRow({
       date: formatReportDate(exp.date),
-      desc: exp.description,
+      desc: sanitizeSpreadsheetCell(exp.description),
       cat: meta.label,
       unitPrice: exp.unitPrice,
       qty: exp.quantity || 1,
       total: exp.totalAmount,
-      notes: exp.notes || '',
+      notes: sanitizeSpreadsheetCell(exp.notes || ''),
     });
   });
 

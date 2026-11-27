@@ -14,8 +14,9 @@
 
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import { config as loadEnv } from 'dotenv';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { createClient as createTursoClient } from '@libsql/client';
@@ -146,7 +147,7 @@ async function main() {
     SUPABASE_SERVICE_ROLE_KEY: SUPABASE_SECRET_KEY,
     SUPABASE_SECRET_KEY: SUPABASE_SECRET_KEY,
     SUPABASE_PUBLISHABLE_KEY: SUPABASE_PUBLISHABLE_KEY,
-    JWT_SECRET: JWT_SECRET || 'a1398b6fd5667363a8783b1d0c8ad0055ddd834447aa90ab21a3809994e49fde9ae79c25ef5c27cc3c5be50b9cd05b77',
+    JWT_SECRET: JWT_SECRET || crypto.randomBytes(48).toString('hex'),
   };
 
   const isSyncRequested = process.argv.includes('--sync-vercel');
@@ -157,7 +158,10 @@ async function main() {
       for (const [key, val] of Object.entries(requiredVercelEnv)) {
         if (val) {
           try {
-            execSync(`npx vercel env add ${key} production <<< "${val}"`, { stdio: 'pipe' });
+            execFileSync('npx', ['vercel', 'env', 'add', key, 'production'], {
+              input: `${val}\n`,
+              stdio: ['pipe', 'pipe', 'pipe'],
+            });
             console.log(`   ✅ Synced ${key} to Vercel (Production)`);
           } catch (_) {
             console.log(`   ℹ️ ${key} already exists or requires confirmation in Vercel.`);
@@ -174,8 +178,18 @@ async function main() {
     console.log('2. Go to: Settings ➔ Environment Variables');
     console.log('3. Add the following variables (for Production, Preview, and Development):\n');
 
+    const sensitiveKeys = new Set([
+      'SUPABASE_SERVICE_ROLE_KEY',
+      'SUPABASE_SECRET_KEY',
+      'JWT_SECRET',
+    ]);
     for (const [key, val] of Object.entries(requiredVercelEnv)) {
-      const displayVal = key === 'DATABASE_URL' ? val.replace(/:[^:@]+@/, ':****@') : val;
+      let displayVal = val;
+      if (key === 'DATABASE_URL') {
+        displayVal = val.replace(/:[^:@]+@/, ':****@');
+      } else if (sensitiveKeys.has(key) && val) {
+        displayVal = `****${val.slice(-4)}`;
+      }
       console.log(`   • ${key} = ${displayVal}`);
     }
 

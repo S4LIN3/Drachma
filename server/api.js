@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { db, initDatabase, getAllData, getYearlyData, runDatabaseMaintenance, formatDateStr, formatMonthStr, safeJsonParse, DEFAULT_USER_ID } from './db.js';
 import { hashPassword, verifyPassword, signToken, extractUserFromRequest } from './auth.js';
 
@@ -123,6 +124,12 @@ function recordFailedLoginAttempt(ip) {
     record.count++;
   }
   failedLoginMap.set(ip, record);
+
+  if (failedLoginMap.size > 5000) {
+    for (const [key, val] of failedLoginMap.entries()) {
+      if (now > val.resetAt) failedLoginMap.delete(key);
+    }
+  }
 }
 
 function clearFailedLoginAttempts(ip) {
@@ -224,7 +231,6 @@ export async function handleApiRequest(req, res, next) {
     return sendJson(res, 500, {
       success: false,
       error: 'Database service unavailable',
-      details: err.message,
     });
   }
 
@@ -256,7 +262,7 @@ export async function handleApiRequest(req, res, next) {
       }
 
       const now = new Date().toISOString();
-      const userId = `user-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
+      const userId = `user-${crypto.randomUUID()}`;
       const passwordHash = await hashPassword(password);
 
       await db.execute({
@@ -441,15 +447,18 @@ export async function handleApiRequest(req, res, next) {
       const name = String(userRow.name);
       const token = signToken({ userId, email, name });
 
-      // Reassign any unassigned or legacy migrated records to this user
-      const claimTables = ['recurring_items', 'meal_tracker', 'expenses', 'budgets', 'payments', 'settings'];
-      for (const tbl of claimTables) {
-        try {
-          await db.execute({
-            sql: `UPDATE ${tbl} SET user_id = ? WHERE user_id = ? OR user_id IS NULL OR user_id = ''`,
-            args: [userId, DEFAULT_USER_ID],
-          });
-        } catch (_) {}
+      // Only reassign legacy unassigned records when this is the sole registered account
+      const usersCountRes = await db.execute('SELECT COUNT(*) as count FROM users');
+      if (Number(usersCountRes.rows[0]?.count || 0) <= 1) {
+        const claimTables = ['recurring_items', 'meal_tracker', 'expenses', 'budgets', 'payments', 'settings'];
+        for (const tbl of claimTables) {
+          try {
+            await db.execute({
+              sql: `UPDATE ${tbl} SET user_id = ? WHERE user_id = ? OR user_id IS NULL OR user_id = ''`,
+              args: [userId, DEFAULT_USER_ID],
+            });
+          } catch (_) {}
+        }
       }
 
       console.log(`[Auth] User logged in: ${email}`);
@@ -815,22 +824,19 @@ export async function handleApiRequest(req, res, next) {
         return sendJson(res, 400, { success: false, error: 'Valid date (YYYY-MM-DD) and recurringItemId required' });
       }
 
-      // Verify recurring item belongs to this user (or claim if unassigned)
+      // Verify recurring item belongs strictly to this user
       const recCheck = await db.execute({
-        sql: 'SELECT id, user_id FROM recurring_items WHERE id = ? AND (user_id = ? OR user_id IS NULL OR user_id = ?)',
-        args: [recurringItemId, userId, DEFAULT_USER_ID],
+        sql: 'SELECT id, user_id FROM recurring_items WHERE id = ? AND user_id = ?',
+        args: [recurringItemId, userId],
       });
       if (recCheck.rows.length === 0) {
         return sendJson(res, 404, { success: false, error: 'Recurring item not found' });
       }
-      if (!recCheck.rows[0].user_id || recCheck.rows[0].user_id === DEFAULT_USER_ID) {
-        await db.execute({ sql: 'UPDATE recurring_items SET user_id = ? WHERE id = ?', args: [userId, recurringItemId] });
-      }
 
       const month = date.slice(0, 7);
       const existingRes = await db.execute({
-        sql: 'SELECT * FROM meal_tracker WHERE date = ? AND (user_id = ? OR user_id IS NULL OR user_id = ?)',
-        args: [date, userId, DEFAULT_USER_ID],
+        sql: 'SELECT * FROM meal_tracker WHERE date = ? AND user_id = ?',
+        args: [date, userId],
       });
       const existing = existingRes.rows[0];
 
@@ -883,8 +889,8 @@ export async function handleApiRequest(req, res, next) {
 
       const month = date.slice(0, 7);
       const existingRes = await db.execute({
-        sql: 'SELECT * FROM meal_tracker WHERE date = ? AND (user_id = ? OR user_id IS NULL OR user_id = ?)',
-        args: [date, userId, DEFAULT_USER_ID],
+        sql: 'SELECT * FROM meal_tracker WHERE date = ? AND user_id = ?',
+        args: [date, userId],
       });
       const existing = existingRes.rows[0];
       const now = new Date().toISOString();
@@ -925,7 +931,7 @@ export async function handleApiRequest(req, res, next) {
       let attachment = '';
       if (typeof body.attachment === 'string' && body.attachment.length <= 500000) {
         const trimmedAtt = body.attachment.trim();
-        if (/^data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,/i.test(trimmedAtt) || /^https?:\/\//i.test(trimmedAtt)) {
+        if (/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(trimmedAtt) || /^https?:\/\//i.test(trimmedAtt)) {
           attachment = trimmedAtt;
         }
       }
@@ -942,7 +948,7 @@ export async function handleApiRequest(req, res, next) {
       const qty = Number.isInteger(Number(body.quantity)) ? Math.min(Math.max(1, Number(body.quantity)), 10000) : 1;
       const tot = Number.isFinite(Number(body.totalAmount)) ? Math.min(Math.max(0, Number(body.totalAmount)), 10000000) : uPrice * qty;
       const now = new Date().toISOString();
-      const expenseId = id || `exp-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
+      const expenseId = id || `exp-${crypto.randomUUID()}`;
 
       const existingRes = await db.execute({
         sql: 'SELECT id FROM expenses WHERE id = ? AND user_id = ?',
@@ -1013,9 +1019,21 @@ export async function handleApiRequest(req, res, next) {
 
       const price = Number.isFinite(Number(body.pricePerOccurrence)) ? Math.min(Math.max(0, Number(body.pricePerOccurrence)), 1000000) : 0;
       const now = new Date().toISOString();
-      const itemId = id || `rec-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
-      let historyJson = JSON.stringify([{ effectiveFrom: startDate, price }]);
-      if (Array.isArray(body.priceHistory)) historyJson = JSON.stringify(body.priceHistory);
+      const itemId = id || `rec-${crypto.randomUUID()}`;
+      let validatedHistory = [{ effectiveFrom: startDate, price }];
+      if (Array.isArray(body.priceHistory)) {
+        const filteredHistory = body.priceHistory
+          .slice(0, 200)
+          .filter((entry) => entry && isValidDate(entry.effectiveFrom) && Number.isFinite(Number(entry.price)))
+          .map((entry) => ({
+            effectiveFrom: entry.effectiveFrom.trim(),
+            price: Math.min(Math.max(0, Number(entry.price)), 1000000),
+          }));
+        if (filteredHistory.length > 0) {
+          validatedHistory = filteredHistory;
+        }
+      }
+      const historyJson = JSON.stringify(validatedHistory);
       const isActiveVal = body.isActive !== false ? 1 : 0;
 
       // If ID provided, check ownership
@@ -1113,6 +1131,9 @@ export async function handleApiRequest(req, res, next) {
       if (!month || !/^\d{4}-\d{2}$/.test(month)) {
         return sendJson(res, 400, { success: false, error: 'Valid month (YYYY-MM) required' });
       }
+      if (id && !isValidId(id)) {
+        return sendJson(res, 400, { success: false, error: 'Invalid budget ID format' });
+      }
 
       const now = new Date().toISOString();
       const budgetId = id || `bgt-${month}-${category}-${userId.slice(-6)}`;
@@ -1164,11 +1185,13 @@ export async function handleApiRequest(req, res, next) {
 
       const now = new Date().toISOString();
       const statements = [];
+      const sanitizedSettings = {};
 
-      for (const [k, v] of Object.entries(settingsObj)) {
+      for (const [k, v] of Object.entries(settingsObj).slice(0, 50)) {
         const sanitizedKey = sanitizeInput(k, 100);
         const sanitizedVal = sanitizeInput(String(v), 500);
         if (sanitizedKey) {
+          sanitizedSettings[sanitizedKey] = sanitizedVal;
           statements.push({
             sql: `INSERT INTO settings (key, value, updated_at, user_id) VALUES (?, ?, ?, ?)
                   ON CONFLICT(key, user_id) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
@@ -1181,8 +1204,8 @@ export async function handleApiRequest(req, res, next) {
         await db.batch(statements, 'write');
       }
 
-      broadcastEvent(userId, 'SETTINGS_UPDATED', settingsObj);
-      return sendJson(res, 200, { success: true, data: settingsObj });
+      broadcastEvent(userId, 'SETTINGS_UPDATED', sanitizedSettings);
+      return sendJson(res, 200, { success: true, data: sanitizedSettings });
     } catch (err) {
       if (err.message === 'PAYLOAD_TOO_LARGE') return sendJson(res, 413, { success: false, error: 'Payload too large' });
       if (err.message === 'INVALID_JSON') return sendJson(res, 400, { success: false, error: 'Malformed JSON payload' });
@@ -1262,9 +1285,9 @@ export async function handleApiRequest(req, res, next) {
       const mealCount = eligibleEntries.length;
       const now = new Date().toISOString();
       const todayDateStr = now.slice(0, 10);
-      const paymentId = `pay-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
+      const paymentId = `pay-${crypto.randomUUID()}`;
 
-      const priceHistory = itemRow.price_history ? JSON.parse(String(itemRow.price_history)) : [];
+      const priceHistory = safeJsonParse(itemRow.price_history, []);
       let totalAmount = 0;
       for (const entry of eligibleEntries) {
         let price = Number(itemRow.price_per_occurrence) || 0;
@@ -1329,7 +1352,7 @@ export async function handleApiRequest(req, res, next) {
       const statements = [];
 
       for (const row of mealRes.rows) {
-        const mealsPaid = row.meals_paid ? JSON.parse(String(row.meals_paid)) : {};
+        const mealsPaid = safeJsonParse(row.meals_paid, {});
         if (recId in mealsPaid) {
           delete mealsPaid[recId];
           statements.push({

@@ -35,8 +35,9 @@ export default defineConfig(async ({ command }) => {
       port: 5173,
       host: true,
       fs: {
-        strict: false,
-        allow: ['..', '.'],
+        strict: true,
+        allow: ['.'],
+        deny: ['.env', '.env.*', '*.db', 'server/**'],
       },
     },
     build: {
