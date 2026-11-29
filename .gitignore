@@ -10,6 +10,8 @@ build/
 out/
 .output/
 .agent/
+.agents/
+skills-lock.json
 
 # Vercel Deployment Cache
 .vercel/
