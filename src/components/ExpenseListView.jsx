@@ -2,18 +2,16 @@ import React, { useState, useMemo } from 'react';
 import { formatCurrency } from '../constants/currencies';
 import { EXPENSE_CATEGORIES, getCategoryMeta } from '../constants/categories';
 import { formatDateDisplay, normalizeDateStr } from '../utils/dateHelpers';
-import { 
-  Search, 
-  Plus, 
-  Edit3, 
-  Trash2, 
-  ShoppingBag,
+import {
+  Search,
+  Plus,
+  Edit3,
+  Trash2,
   FileSpreadsheet,
   FileText,
   Image as ImageIcon,
   CheckSquare,
   Square,
-  Tag
 } from 'lucide-react';
 
 export const ExpenseListView = ({
@@ -44,9 +42,10 @@ export const ExpenseListView = ({
         const matchesMonth = exp.month === selectedMonth || (cleanDate && cleanDate.startsWith(monthPrefix));
         if (!matchesMonth) return false;
 
-        const matchesSearch = exp.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        const matchesSearch =
+          exp.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
           (exp.notes && exp.notes.toLowerCase().includes(searchTerm.toLowerCase()));
-        
+
         const matchesCategory = selectedCategory === 'all' || exp.category === selectedCategory;
 
         return matchesSearch && matchesCategory;
@@ -75,9 +74,7 @@ export const ExpenseListView = ({
   };
 
   const handleToggleSelect = (id) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
-    );
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]));
   };
 
   const handleBulkDelete = () => {
@@ -98,39 +95,41 @@ export const ExpenseListView = ({
   };
 
   return (
-    <div className="bg-white dark:bg-neutral-900 rounded-xl border border-neutral-200/90 dark:border-neutral-800 p-5 space-y-4">
-      
+    <div className="bg-white dark:bg-[#16191E] rounded-lg border border-neutral-200 dark:border-neutral-800 p-4 sm:p-5 space-y-4">
       {/* Search & Filter Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
         <div className="relative flex-1">
-          <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
+            aria-label="Search transactions"
             placeholder="Search transactions..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50/50 dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="w-full pl-8 pr-3 py-1.5 text-xs rounded-md border border-neutral-200 dark:border-neutral-750 bg-neutral-50 dark:bg-neutral-850 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:border-emerald-600"
           />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Category Filter */}
           <select
+            aria-label="Filter by category"
             value={selectedCategory}
             onChange={(e) => setSelectedCategory(e.target.value)}
-            className="px-2.5 py-1.5 text-xs rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50/50 dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100"
+            className="px-2.5 py-1.5 text-xs rounded-md border border-neutral-200 dark:border-neutral-750 bg-neutral-50 dark:bg-neutral-850 text-neutral-900 dark:text-neutral-100"
           >
             <option value="all">All Categories</option>
-            {EXPENSE_CATEGORIES.map(cat => (
-              <option key={cat.id} value={cat.id}>{cat.label}</option>
+            {EXPENSE_CATEGORIES.map((cat) => (
+              <option key={cat.id} value={cat.id}>
+                {cat.label}
+              </option>
             ))}
           </select>
 
-          {/* Sort selector */}
           <select
+            aria-label="Sort transactions"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value)}
-            className="px-2.5 py-1.5 text-xs rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50/50 dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100"
+            className="px-2.5 py-1.5 text-xs rounded-md border border-neutral-200 dark:border-neutral-750 bg-neutral-50 dark:bg-neutral-850 text-neutral-900 dark:text-neutral-100"
           >
             <option value="date-desc">Newest First</option>
             <option value="date-asc">Oldest First</option>
@@ -138,31 +137,34 @@ export const ExpenseListView = ({
             <option value="amount-asc">Lowest Amount</option>
           </select>
 
-          {/* Excel Export */}
           {onExportExcel && (
             <button
+              type="button"
               onClick={onExportExcel}
-              className="p-1.5 text-neutral-500 hover:text-neutral-900 dark:hover:text-white rounded-lg border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors"
-              title="Export as Excel"
+              className="p-1.5 text-neutral-500 hover:text-neutral-900 dark:hover:text-white rounded-md border border-neutral-200 dark:border-neutral-750 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors"
+              title="Export Excel"
+              aria-label="Export Excel"
             >
               <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
             </button>
           )}
 
-          {/* PDF Export */}
           {onExportPDF && (
             <button
+              type="button"
               onClick={onExportPDF}
-              className="p-1.5 text-neutral-500 hover:text-neutral-900 dark:hover:text-white rounded-lg border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors"
-              title="Export as PDF"
+              className="p-1.5 text-neutral-500 hover:text-neutral-900 dark:hover:text-white rounded-md border border-neutral-200 dark:border-neutral-750 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors"
+              title="Export PDF"
+              aria-label="Export PDF"
             >
-              <FileText className="w-4 h-4 text-red-600" />
+              <FileText className="w-4 h-4 text-neutral-500" />
             </button>
           )}
 
           <button
+            type="button"
             onClick={() => onOpenAddExpense()}
-            className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
+            className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Add</span>
@@ -170,68 +172,70 @@ export const ExpenseListView = ({
         </div>
       </div>
 
-      {/* Bulk Operations Toolbar */}
+      {/* Bulk Operations */}
       {selectedIds.length > 0 && (
-        <div className="p-2.5 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 rounded-lg flex items-center justify-between gap-3 text-xs animate-fade-in-scale">
-          <span className="font-semibold text-blue-900 dark:text-blue-300">
-            {selectedIds.length} items selected
+        <div className="p-2.5 bg-neutral-50 dark:bg-neutral-850 border border-neutral-200 dark:border-neutral-750 rounded-md flex items-center justify-between gap-3 text-xs">
+          <span className="font-semibold text-neutral-800 dark:text-neutral-200 tabular-nums">
+            {selectedIds.length} selected
           </span>
 
           <div className="flex items-center gap-2">
-            {/* Batch Change Category */}
-            <div className="flex items-center gap-1">
-              <select
-                value={batchCategory}
-                onChange={(e) => handleBatchCategoryChange(e.target.value)}
-                className="px-2 py-1 text-xs rounded border border-blue-300 dark:border-blue-700 bg-white dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200"
-              >
-                <option value="">Move Category...</option>
-                {EXPENSE_CATEGORIES.map(c => (
-                  <option key={c.id} value={c.id}>{c.label}</option>
-                ))}
-              </select>
-            </div>
+            <select
+              aria-label="Move selected to category"
+              value={batchCategory}
+              onChange={(e) => handleBatchCategoryChange(e.target.value)}
+              className="px-2 py-1 text-xs rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200"
+            >
+              <option value="">Move Category...</option>
+              {EXPENSE_CATEGORIES.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
 
-            {/* Bulk Delete */}
             <button
+              type="button"
               onClick={handleBulkDelete}
               className="px-2.5 py-1 bg-red-600 hover:bg-red-700 text-white font-semibold rounded flex items-center gap-1 transition-colors"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span>Delete Selected</span>
+              <span>Delete</span>
             </button>
           </div>
         </div>
       )}
 
-      {/* Summary Filter Count Banner */}
-      <div className="flex items-center justify-between text-xs text-neutral-500 px-0.5">
-        <span>Showing {countLabel}</span>
-        <span className="font-semibold text-neutral-900 dark:text-white">
+      {/* Count & Subtotal */}
+      <div className="flex items-center justify-between text-xs text-neutral-500">
+        <span className="tabular-nums">{countLabel}</span>
+        <span className="font-semibold text-neutral-900 dark:text-white tabular-nums">
           Subtotal: {formatCurrency(filteredTotal, currency)}
         </span>
       </div>
 
-      {/* Table Container */}
-      <div className="overflow-x-auto border border-neutral-200/80 dark:border-neutral-800 rounded-lg">
+      {/* Table */}
+      <div className="overflow-x-auto border border-neutral-200 dark:border-neutral-800 rounded-md">
         {filtered.length === 0 ? (
-          <div className="p-8 text-center space-y-1">
+          <div className="p-8 text-center">
             <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-              No matching expenses found for this month
+              No matching expenses for this month.
             </p>
           </div>
         ) : (
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-neutral-200 dark:border-neutral-800 bg-neutral-50/60 dark:bg-neutral-850/60 text-neutral-500 uppercase text-[10px] font-semibold tracking-wider">
+              <tr className="border-b border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-850 text-neutral-500 uppercase text-[10px] font-semibold tracking-wider">
                 <th className="py-2.5 px-3 w-8">
                   <button
+                    type="button"
                     onClick={handleSelectAll}
                     title="Select All"
+                    aria-label="Select all transactions"
                     className="text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
                   >
                     {selectedIds.length === filtered.length && filtered.length > 0 ? (
-                      <CheckSquare className="w-4 h-4 text-blue-600" />
+                      <CheckSquare className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
                     ) : (
                       <Square className="w-4 h-4" />
                     )}
@@ -245,33 +249,36 @@ export const ExpenseListView = ({
                 <th className="py-2.5 px-3 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
+            <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
               {filtered.map((exp) => {
                 const categoryMeta = getCategoryMeta(exp.category);
                 const isSelected = selectedIds.includes(exp.id);
                 return (
                   <tr
                     key={exp.id}
-                    className={`hover:bg-neutral-50/60 dark:hover:bg-neutral-850/40 transition-colors group ${
-                      isSelected ? 'bg-blue-50/40 dark:bg-blue-950/20' : ''
+                    className={`hover:bg-neutral-50 dark:hover:bg-neutral-850 transition-colors ${
+                      isSelected ? 'bg-emerald-50/40 dark:bg-emerald-950/20' : ''
                     }`}
                   >
                     <td className="py-2.5 px-3">
                       <button
+                        type="button"
                         onClick={() => handleToggleSelect(exp.id)}
+                        aria-label={`Select ${exp.description}`}
                         className="text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
                       >
                         {isSelected ? (
-                          <CheckSquare className="w-4 h-4 text-blue-600" />
+                          <CheckSquare className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
                         ) : (
                           <Square className="w-4 h-4" />
                         )}
                       </button>
                     </td>
-                    <td className="py-2.5 px-3 whitespace-nowrap">
+                    <td className="py-2.5 px-3 whitespace-nowrap tabular-nums">
                       <button
+                        type="button"
                         onClick={() => onSelectDate(exp.date)}
-                        className="font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                        className="font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
                       >
                         {formatDateDisplay(exp.date, 'short')}
                       </button>
@@ -283,17 +290,19 @@ export const ExpenseListView = ({
                         </span>
                         {exp.attachment && (
                           <button
+                            type="button"
                             onClick={() => onOpenLightbox(exp.attachment)}
                             title="View Receipt Attachment"
-                            className="p-0.5 rounded hover:bg-neutral-100 dark:hover:bg-neutral-800 text-blue-600 dark:text-blue-400"
+                            aria-label={`View receipt for ${exp.description}`}
+                            className="p-0.5 rounded hover:bg-neutral-100 dark:hover:bg-neutral-800 text-emerald-700 dark:text-emerald-400"
                           >
                             <ImageIcon className="w-3.5 h-3.5" />
                           </button>
                         )}
                       </div>
                       {exp.notes && (
-                        <p className="text-[11px] text-neutral-400 italic">
-                          ({exp.notes})
+                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">
+                          {exp.notes}
                         </p>
                       )}
                     </td>
@@ -302,25 +311,29 @@ export const ExpenseListView = ({
                         {categoryMeta.label}
                       </span>
                     </td>
-                    <td className="py-2.5 px-3 text-right text-neutral-500 whitespace-nowrap">
+                    <td className="py-2.5 px-3 text-right text-neutral-500 whitespace-nowrap tabular-nums">
                       {formatCurrency(exp.unitPrice, currency)} {exp.quantity > 1 ? `× ${exp.quantity}` : ''}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-semibold text-neutral-900 dark:text-white whitespace-nowrap">
+                    <td className="py-2.5 px-3 text-right font-semibold text-neutral-900 dark:text-white whitespace-nowrap tabular-nums">
                       {formatCurrency(exp.totalAmount, currency)}
                     </td>
                     <td className="py-2.5 px-3 text-right whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1">
                         <button
+                          type="button"
                           onClick={() => onEditExpense(exp)}
-                          className="p-1 text-neutral-400 hover:text-blue-600 dark:hover:text-blue-400 rounded"
+                          className="p-1 text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200 rounded"
                           title="Edit"
+                          aria-label={`Edit ${exp.description}`}
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                         </button>
                         <button
+                          type="button"
                           onClick={() => onDeleteExpense(exp.id)}
                           className="p-1 text-neutral-400 hover:text-red-600 dark:hover:text-red-400 rounded"
                           title="Delete"
+                          aria-label={`Delete ${exp.description}`}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -333,7 +346,6 @@ export const ExpenseListView = ({
           </table>
         )}
       </div>
-
     </div>
   );
 };

@@ -7,18 +7,18 @@ export const ToastNotification = ({ toasts, onDismiss }) => {
   return (
     <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0">
       {toasts.map((toast) => {
-        let bg = 'bg-white dark:bg-neutral-800 text-neutral-800 dark:text-neutral-100 border-neutral-200 dark:border-neutral-700';
-        let icon = <Info className="w-5 h-5 text-blue-500 shrink-0" />;
+        let borderClass = 'border-neutral-200 dark:border-neutral-750';
+        let icon = <Info className="w-4 h-4 text-neutral-500 shrink-0" />;
 
         if (toast.type === 'success') {
-          bg = 'bg-white dark:bg-neutral-850 text-neutral-900 dark:text-neutral-100 border-emerald-500/30 shadow-emerald-500/10';
-          icon = <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />;
+          borderClass = 'border-emerald-300 dark:border-emerald-800';
+          icon = <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />;
         } else if (toast.type === 'error') {
-          bg = 'bg-white dark:bg-neutral-850 text-neutral-900 dark:text-neutral-100 border-red-500/30 shadow-red-500/10';
-          icon = <AlertCircle className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0" />;
-        } else if (toast.type === 'info') {
-          bg = 'bg-white dark:bg-neutral-850 text-neutral-900 dark:text-neutral-100 border-blue-500/30 shadow-blue-500/10';
-          icon = <Info className="w-5 h-5 text-blue-600 dark:text-blue-400 shrink-0" />;
+          borderClass = 'border-red-300 dark:border-red-800';
+          icon = <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />;
+        } else if (toast.type === 'warning') {
+          borderClass = 'border-amber-300 dark:border-amber-800';
+          icon = <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />;
         }
 
         return (
@@ -26,18 +26,19 @@ export const ToastNotification = ({ toasts, onDismiss }) => {
             key={toast.id}
             role="status"
             aria-live="polite"
-            className={`pointer-events-auto flex items-center justify-between gap-3 p-3.5 rounded-xl border shadow-lg transition-all animate-fade-in-scale ${bg}`}
+            className={`pointer-events-auto flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg bg-white dark:bg-[#16191E] text-neutral-900 dark:text-neutral-100 border shadow-md animate-fade-in-scale ${borderClass}`}
           >
             <div className="flex items-center gap-2.5 min-w-0">
               {icon}
-              <p className="text-sm font-medium leading-tight truncate">{toast.message}</p>
+              <p className="text-xs font-medium leading-snug truncate">{toast.message}</p>
             </div>
             <button
+              type="button"
               onClick={() => onDismiss(toast.id)}
-              className="text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 p-1 rounded-md transition-colors"
+              className="text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 p-1 rounded transition-colors"
               aria-label="Dismiss notification"
             >
-              <X className="w-4 h-4" />
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
         );

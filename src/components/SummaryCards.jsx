@@ -1,15 +1,4 @@
 import React from 'react';
-import { 
-  Wallet, 
-  CalendarCheck, 
-  Utensils, 
-  ShoppingBag, 
-  TrendingUp,
-  Target,
-  AlertCircle,
-  CheckCircle2,
-  AlertTriangle
-} from 'lucide-react';
 import { formatCurrency } from '../constants/currencies';
 
 export const SummaryCards = ({ stats, currency = 'INR', onOpenBudgetingModal }) => {
@@ -20,122 +9,134 @@ export const SummaryCards = ({ stats, currency = 'INR', onOpenBudgetingModal }) 
     monthlyMiscTotal = 0,
     averageDailyExpense = 0,
     daysInMonth = 30,
-    totalMealsMarkedCount = 0,
+    paidMealTotal = 0,
+    unpaidMealTotal = 0,
     budgetStats = {},
   } = stats || {};
 
-  const { overallBudget = 0, remainingBudget = 0, safeDailyLimit = 0, budgetPercentage = 0, status = 'none' } = budgetStats;
+  const {
+    overallBudget = 0,
+    remainingBudget = 0,
+    safeDailyLimit = 0,
+    budgetPercentage = 0,
+    status = 'none',
+  } = budgetStats;
 
-  const mealPercentage = monthlyOverallTotal > 0 
-    ? Math.round((monthlyMealTotal / monthlyOverallTotal) * 100) 
+  const miscPercentage = monthlyOverallTotal > 0
+    ? Math.round((monthlyMiscTotal / monthlyOverallTotal) * 100)
     : 0;
-  const miscPercentage = monthlyOverallTotal > 0 
-    ? Math.round((monthlyMiscTotal / monthlyOverallTotal) * 100) 
-    : 0;
 
-  const portionsLabel = totalMealsMarkedCount === 1 ? '1 meal marked' : `${totalMealsMarkedCount} meals marked`;
+  const budgetTone =
+    status === 'exceeded'
+      ? 'text-red-700 dark:text-red-400'
+      : status === 'warning'
+      ? 'text-amber-700 dark:text-amber-400'
+      : 'text-emerald-700 dark:text-emerald-400';
 
-  const getBudgetStatusBadge = () => {
-    if (status === 'exceeded') {
-      return { label: 'Exceeded', color: 'text-red-600 dark:text-red-400', icon: <AlertCircle className="w-3.5 h-3.5 text-red-600" /> };
-    }
-    if (status === 'warning') {
-      return { label: 'Warning', color: 'text-amber-600 dark:text-amber-400', icon: <AlertTriangle className="w-3.5 h-3.5 text-amber-600" /> };
-    }
-    if (status === 'on_track') {
-      return { label: 'On Track', color: 'text-emerald-600 dark:text-emerald-400', icon: <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> };
-    }
-    return { label: 'Set Goal', color: 'text-neutral-400', icon: <Target className="w-3.5 h-3.5 text-neutral-400" /> };
-  };
+  const budgetTag =
+    status === 'exceeded'
+      ? 'Over'
+      : status === 'warning'
+      ? 'Near limit'
+      : status === 'on_track'
+      ? 'On track'
+      : null;
 
-  const badge = getBudgetStatusBadge();
+  const mealStatusLabel =
+    monthlyMealTotal === 0
+      ? null
+      : unpaidMealTotal === 0
+      ? { text: 'Settled', cls: 'text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800' }
+      : {
+          text: `${paidMealTotal > 0 ? 'Due' : 'Unpaid'}: ${formatCurrency(unpaidMealTotal, currency)}`,
+          cls: 'text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800',
+        };
 
-  const cards = [
+  const metrics = [
     {
       id: 'total',
-      title: 'TOTAL EXPENSES',
+      label: 'Total Spend',
       value: formatCurrency(monthlyOverallTotal, currency),
-      subtitle: `${daysInMonth} days in month`,
-      icon: <Wallet className="w-4 h-4 text-neutral-500 dark:text-neutral-400" />,
+      detail: `${daysInMonth}-day period`,
     },
     {
       id: 'budget-goal',
-      title: 'MONTHLY BUDGET',
-      value: overallBudget > 0 ? formatCurrency(overallBudget, currency) : 'Not Set',
-      subtitle: overallBudget > 0 ? `${budgetPercentage}% spent (${formatCurrency(remainingBudget, currency)} left)` : 'Click to set target',
-      icon: <Target className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
+      label: 'Monthly Budget',
+      value: overallBudget > 0 ? formatCurrency(overallBudget, currency) : 'Not set',
+      detail:
+        overallBudget > 0
+          ? `${budgetPercentage}% used · ${formatCurrency(remainingBudget, currency)} left`
+          : 'Set a monthly target',
       onClick: onOpenBudgetingModal,
-      badge: overallBudget > 0 ? (
-        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded flex items-center gap-1 ${badge.color}`}>
-          {badge.icon} {badge.label}
-        </span>
+      tag: overallBudget > 0 && budgetTag ? (
+        <span className={`text-[11px] font-medium ${budgetTone}`}>{budgetTag}</span>
       ) : null,
     },
     {
       id: 'safe-daily',
-      title: 'SAFE DAILY SPEND',
-      value: overallBudget > 0 ? formatCurrency(safeDailyLimit, currency) : formatCurrency(averageDailyExpense, currency),
-      subtitle: overallBudget > 0 ? 'Target per remaining day' : 'Avg daily spend',
-      icon: <TrendingUp className="w-4 h-4 text-blue-600 dark:text-blue-400" />,
+      label: overallBudget > 0 ? 'Daily Allowance' : 'Daily Average',
+      value: formatCurrency(overallBudget > 0 ? safeDailyLimit : averageDailyExpense, currency),
+      detail: overallBudget > 0 ? 'Remaining days pace' : 'Average per day',
     },
     {
       id: 'meal-total',
-      title: 'MEAL EXPENSES',
+      label: 'Meals',
       value: formatCurrency(monthlyMealTotal, currency),
-      subtitle: stats?.monthlyMealTotal > 0
-        ? `${formatCurrency(stats.paidMealTotal || 0, currency)} paid · ${formatCurrency(stats.unpaidMealTotal || 0, currency)} unpaid`
-        : `0 meals marked (${mealDaysCount} days)`,
-      icon: <Utensils className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
-      badge: stats?.unpaidMealTotal > 0 ? (
-        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
-          {stats?.paidMealTotal > 0 ? 'Partially Paid' : 'Unpaid'}: {formatCurrency(stats.unpaidMealTotal, currency)}
-        </span>
-      ) : monthlyMealTotal > 0 ? (
-        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-          🟢 Paid
+      detail:
+        monthlyMealTotal > 0
+          ? `${formatCurrency(paidMealTotal, currency)} paid · ${formatCurrency(unpaidMealTotal, currency)} due`
+          : `${mealDaysCount} active days`,
+      badge: mealStatusLabel ? (
+        <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border whitespace-nowrap ${mealStatusLabel.cls}`}>
+          {mealStatusLabel.text}
         </span>
       ) : null,
     },
     {
       id: 'misc-total',
-      title: 'MISC EXPENSES',
+      label: 'Miscellaneous',
       value: formatCurrency(monthlyMiscTotal, currency),
-      subtitle: `${miscPercentage}% of total`,
-      icon: <ShoppingBag className="w-4 h-4 text-amber-600 dark:text-amber-400" />,
+      detail: `${miscPercentage}% of total spend`,
     },
   ];
 
   return (
-    <section className="mb-6 w-full">
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 xl:gap-5">
-        {cards.map((card) => (
-          <div
-            key={card.id}
-            onClick={card.onClick}
-            className={`bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200/90 dark:border-neutral-800 p-4 sm:p-5 flex flex-col justify-between h-[112px] sm:h-[118px] shadow-2xs transition-all ${
-              card.onClick ? 'cursor-pointer hover:border-emerald-500/50 hover:shadow-md' : ''
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-bold tracking-wider text-neutral-500 dark:text-neutral-400 uppercase truncate">
-                {card.title}
-              </span>
-              <div className="p-1.5 rounded-lg bg-neutral-50 dark:bg-neutral-850 shrink-0 flex items-center gap-1">
-                {card.icon}
+    <section aria-label="Monthly Summary" className="w-full">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 bg-white dark:bg-[#16191E] rounded-lg border border-neutral-200 dark:border-neutral-800 divide-y sm:divide-y-0 sm:divide-x divide-neutral-200 dark:divide-neutral-800 overflow-hidden">
+        {metrics.map((m) => {
+          const Comp = m.onClick ? 'button' : 'div';
+          return (
+            <Comp
+              key={m.id}
+              type={m.onClick ? 'button' : undefined}
+              onClick={m.onClick}
+              className={`p-3.5 sm:p-4 text-left flex flex-col justify-between gap-2 min-w-0 ${
+                m.onClick
+                  ? 'hover:bg-neutral-50 dark:hover:bg-neutral-850 transition-colors cursor-pointer'
+                  : ''
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wider truncate">
+                  {m.label}
+                </span>
+                {m.tag}
               </div>
-            </div>
 
-            <div>
-              <div className="text-[20px] sm:text-[24px] font-bold tracking-tight text-neutral-900 dark:text-white leading-tight truncate flex items-center justify-between">
-                <span>{card.value}</span>
-                {card.badge}
+              <div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-lg sm:text-xl font-semibold tracking-tight text-neutral-900 dark:text-white tabular-nums truncate">
+                    {m.value}
+                  </span>
+                  {m.badge}
+                </div>
+                <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 truncate tabular-nums">
+                  {m.detail}
+                </p>
               </div>
-              <div className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-1 truncate">
-                {card.subtitle}
-              </div>
-            </div>
-          </div>
-        ))}
+            </Comp>
+          );
+        })}
       </div>
     </section>
   );

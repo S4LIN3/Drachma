@@ -1,7 +1,15 @@
-import React from 'react';
-import { X, Download, ExternalLink } from 'lucide-react';
+import React, { useEffect } from 'react';
+import { X, Download } from 'lucide-react';
 
 export const ReceiptLightboxModal = ({ isOpen, imageSrc, title = 'Receipt Attachment', onClose }) => {
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && isOpen) onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen || !imageSrc) return null;
 
   const isSafeDataUri = typeof imageSrc === 'string' && /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(imageSrc.trim());
@@ -20,37 +28,45 @@ export const ReceiptLightboxModal = ({ isOpen, imageSrc, title = 'Receipt Attach
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in-scale">
-      <div className="relative max-w-3xl w-full flex flex-col items-center">
-        
-        {/* Header Bar */}
-        <div className="w-full flex items-center justify-between p-3 text-white mb-2">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 animate-fade-in-scale">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="relative max-w-3xl w-full flex flex-col items-center"
+      >
+        <div className="w-full flex items-center justify-between p-2 text-white mb-2">
           <span className="text-xs font-semibold">{title}</span>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            {isSafeImage && (
+              <button
+                type="button"
+                onClick={handleDownload}
+                title="Download Receipt"
+                aria-label="Download Receipt"
+                className="p-1.5 rounded-md bg-neutral-800 hover:bg-neutral-700 text-white transition-colors"
+              >
+                <Download className="w-4 h-4" />
+              </button>
+            )}
             <button
-              onClick={handleDownload}
-              title="Download Receipt Image"
-              className="p-1.5 rounded-lg bg-neutral-800/80 hover:bg-neutral-700 text-white transition-colors"
-            >
-              <Download className="w-4 h-4" />
-            </button>
-            <button
+              type="button"
               onClick={onClose}
-              title="Close Preview"
-              className="p-1.5 rounded-lg bg-neutral-800/80 hover:bg-neutral-700 text-white transition-colors"
+              title="Close"
+              aria-label="Close"
+              className="p-1.5 rounded-md bg-neutral-800 hover:bg-neutral-700 text-white transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        {/* Image Display */}
-        <div className="max-h-[80vh] overflow-auto rounded-xl border border-neutral-700 bg-neutral-900 flex items-center justify-center p-2">
+        <div className="max-h-[80vh] overflow-auto rounded-lg border border-neutral-700 bg-neutral-900 flex items-center justify-center p-2">
           {isSafeImage ? (
             <img
               src={imageSrc}
               alt={title}
-              className="max-h-[75vh] w-auto max-w-full object-contain rounded-lg shadow-2xl"
+              className="max-h-[75vh] w-auto max-w-full object-contain rounded"
             />
           ) : (
             <p className="text-xs text-neutral-300 px-4 py-8">
@@ -58,7 +74,6 @@ export const ReceiptLightboxModal = ({ isOpen, imageSrc, title = 'Receipt Attach
             </p>
           )}
         </div>
-
       </div>
     </div>
   );

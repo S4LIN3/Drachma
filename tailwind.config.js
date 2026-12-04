@@ -19,9 +19,13 @@ export default {
           dark: '#E65100',
         },
         accent: {
-          DEFAULT: '#1976D2',
-          light: '#BBDEFB',
-          dark: '#0D47A1',
+          DEFAULT: '#15803D',
+          light: '#DCFCE7',
+          dark: '#14532D',
+        },
+        neutral: {
+          750: '#33363F',
+          850: '#1D2026',
         },
       },
     },

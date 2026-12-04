@@ -234,9 +234,9 @@ function AppInner() {
   // ── Auth loading state ────────────────────────────────────────────────────
   if (authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#FAFAFB] dark:bg-[#0F1012]">
+      <div className="min-h-screen flex items-center justify-center bg-[#F8F8F9] dark:bg-[#0E1013]">
         <div className="flex flex-col items-center gap-2">
-          <div className="w-8 h-8 border-2 border-neutral-400 border-t-neutral-800 dark:border-t-white rounded-full animate-spin" />
+          <div className="w-7 h-7 border-2 border-neutral-300 dark:border-neutral-700 border-t-emerald-700 dark:border-t-emerald-400 rounded-full animate-spin" />
           <p className="text-xs font-medium text-neutral-500">Loading...</p>
         </div>
       </div>
@@ -251,10 +251,10 @@ function AppInner() {
   // ── Data loading state ────────────────────────────────────────────────────
   if (!isLoaded) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#FAFAFB] dark:bg-[#0F1012]">
+      <div className="min-h-screen flex items-center justify-center bg-[#F8F8F9] dark:bg-[#0E1013]">
         <div className="flex flex-col items-center gap-2">
-          <div className="w-8 h-8 border-2 border-neutral-400 border-t-neutral-800 dark:border-t-white rounded-full animate-spin" />
-          <p className="text-xs font-medium text-neutral-500">Loading Expense Tracker...</p>
+          <div className="w-7 h-7 border-2 border-neutral-300 dark:border-neutral-700 border-t-emerald-700 dark:border-t-emerald-400 rounded-full animate-spin" />
+          <p className="text-xs font-medium text-neutral-500">Loading ledger...</p>
         </div>
       </div>
     );
@@ -295,7 +295,7 @@ function AppInner() {
 
   // ── Full Web Dashboard View ───────────────────────────────────────────────
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAFAFB] dark:bg-[#0F1012] text-neutral-900 dark:text-neutral-100 antialiased">
+    <div className="min-h-screen flex flex-col bg-[#F8F8F9] dark:bg-[#0E1013] text-neutral-900 dark:text-neutral-100 antialiased">
       
       {/* 1. Header */}
       <Header
@@ -321,7 +321,7 @@ function AppInner() {
       />
 
       {/* Main Full-Screen Dynamic Container */}
-      <main className="w-full px-4 sm:px-8 xl:px-12 py-6 flex-1 flex flex-col space-y-5">
+      <main className="w-full px-4 sm:px-6 lg:px-8 py-5 flex-1 flex flex-col space-y-4">
         
         {/* Smart Quick Input Bar (Natural Language Parsing) */}
         <SmartQuickInputBar
@@ -339,7 +339,7 @@ function AppInner() {
 
         {/* 3. Main Views */}
         {activeView === 'calendar' && (
-          <div className="flex flex-col xl:flex-row gap-6 items-start flex-1 w-full">
+          <div className="flex flex-col xl:flex-row gap-4 items-start flex-1 w-full">
             
             {/* Calendar Grid */}
             <div className="flex-1 min-w-0 w-full h-full flex flex-col">
@@ -355,7 +355,7 @@ function AppInner() {
             </div>
 
             {/* Sidebar Selected-Day Detail Panel */}
-            <div className="hidden xl:block w-[340px] 2xl:w-[380px] shrink-0 sticky top-24">
+            <div className="hidden xl:block w-[340px] 2xl:w-[370px] shrink-0 sticky top-20">
               <DailyPanel
                 selectedDate={selectedDate}
                 dailyStats={selectedDateStats}
@@ -409,7 +409,7 @@ function AppInner() {
 
       {/* Mobile Selected-Day Modal */}
       {isMobileDailyModalOpen && (
-        <div className="xl:hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fade-in-scale">
+        <div className="xl:hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 animate-fade-in-scale">
           <div className="w-full max-w-md max-h-[85vh] flex flex-col">
             <DailyPanel
               selectedDate={selectedDate}

@@ -4,18 +4,18 @@
 
 @layer base {
   :root {
-    --bg-app: #FAFAFB;
+    --bg-app: #F8F8F9;
     --card-bg: #FFFFFF;
-    --border-subtle: #EBEBEF;
-    --text-primary: #121316;
+    --border-subtle: #E5E7EB;
+    --text-primary: #111827;
     --text-secondary: #6B7280;
     --text-tertiary: #9CA3AF;
   }
 
   .dark {
-    --bg-app: #0F1012;
-    --card-bg: #17181C;
-    --border-subtle: #27282D;
+    --bg-app: #0E1013;
+    --card-bg: #16191E;
+    --border-subtle: #262A33;
     --text-primary: #F3F4F6;
     --text-secondary: #9CA3AF;
     --text-tertiary: #6B7280;
@@ -52,5 +52,35 @@
 /* Subtle standard focus ring */
 *:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px #3B82F6;
+  box-shadow: 0 0 0 2px #15803D;
+}
+
+@keyframes modalReveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes drawerSlide {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-fade-in-scale {
+  animation: modalReveal 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-slide-in-right {
+  animation: drawerSlide 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
