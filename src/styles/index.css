@@ -1,61 +1,56 @@
+@import './tokens.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
-  :root {
-    --bg-app: #F8F8F9;
-    --card-bg: #FFFFFF;
-    --border-subtle: #E5E7EB;
-    --text-primary: #111827;
-    --text-secondary: #6B7280;
-    --text-tertiary: #9CA3AF;
-  }
-
-  .dark {
-    --bg-app: #0E1013;
-    --card-bg: #16191E;
-    --border-subtle: #262A33;
-    --text-primary: #F3F4F6;
-    --text-secondary: #9CA3AF;
-    --text-tertiary: #6B7280;
-  }
-
+  html,
   body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    background-color: var(--bg-app);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    background-color: var(--bg-page);
     color: var(--text-primary);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+
+  /* Tabular numerals helper & defaults */
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Remove native browser number spinners */
+  input[type='number']::-webkit-outer-spin-button,
+  input[type='number']::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type='number'] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+}
+
+/* Focus-visible ring: 2px --brand, 2px offset (§3 & §6) */
+*:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }
 
 /* Minimal Scrollbars */
 ::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #D1D5DB;
-  border-radius: 4px;
-}
-.dark ::-webkit-scrollbar-thumb {
-  background: #374151;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #9CA3AF;
+  background: var(--border-input);
+  border-radius: 999px;
 }
 
-/* Subtle standard focus ring */
-*:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px #15803D;
-}
-
-@keyframes modalReveal {
+@keyframes overlayReveal {
   from {
     opacity: 0;
     transform: translateY(4px) scale(0.99);
@@ -69,7 +64,7 @@
 @keyframes drawerSlide {
   from {
     opacity: 0;
-    transform: translateX(12px);
+    transform: translateX(16px);
   }
   to {
     opacity: 1;
@@ -77,10 +72,10 @@
   }
 }
 
-.animate-fade-in-scale {
-  animation: modalReveal 140ms cubic-bezier(0.16, 1, 0.3, 1);
+.animate-overlay {
+  animation: overlayReveal 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.animate-slide-in-right {
+.animate-drawer {
   animation: drawerSlide 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }

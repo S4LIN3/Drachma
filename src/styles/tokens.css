@@ -1,0 +1,84 @@
+/* Drachma Design Tokens — strict adherence to spec §2 */
+:root {
+  /* Surfaces */
+  --bg-page: #FBFBFA;
+  --bg-surface: #FFFFFF;
+  --bg-sunken: #F4F4F2;
+  --border-hairline: #E8E8E4;
+  --border-input: #D7D7D1;
+
+  /* Text */
+  --text-primary: #14161A;
+  --text-secondary: #5B6068;
+  --text-tertiary: #6B7078; /* Adjusted from #8E939B for WCAG AA >= 4.5:1 on #FFFFFF and #F4F4F2 */
+
+  /* Brand & State */
+  --brand: #0F6B4F;
+  --brand-hover: #0C5940;
+  --brand-btn: #0F6B4F; /* Contrast-safe fill for white button text across modes */
+  --brand-btn-hover: #0C5940;
+  --brand-tint: #EAF3EF;
+  --brand-ring: rgba(15, 107, 79, 0.15);
+
+  --data-accent: #C2711C;
+
+  --success: #17795A;
+  --success-tint: #E7F3EE;
+  --warning: #B4761A;
+  --warning-text: #8A560B; /* Contrast-safe >= 4.5:1 on white and warning-tint */
+  --warning-tint: #FCF3E3;
+  --danger: #B4342E;
+  --danger-hover: #992B26;
+  --danger-tint: #FCECEB;
+
+  /* Elevation & Scrim */
+  --shadow-overlay: 0 1px 2px rgba(16, 24, 40, 0.06), 0 8px 24px rgba(16, 24, 40, 0.08);
+  --scrim: rgba(16, 24, 40, 0.32);
+
+  /* Meal-type dot palette (non-semantic distinct hues) */
+  --dot-meal-0: #3B6E8C;
+  --dot-meal-1: #7C5C8A;
+  --dot-meal-2: #5A7A68;
+  --dot-meal-3: #8C6D46;
+}
+
+.dark {
+  /* Surfaces */
+  --bg-page: #0F1113;
+  --bg-surface: #171A1D;
+  --bg-sunken: #1D2124;
+  --border-hairline: #2A2F33;
+  --border-input: #343A3F;
+
+  /* Text */
+  --text-primary: #F2F3F2;
+  --text-secondary: #A8AEB5;
+  --text-tertiary: #8B9198;
+
+  /* Brand & State */
+  --brand: #2E9C74;
+  --brand-hover: #37AE83;
+  --brand-btn: #0F6B4F;
+  --brand-btn-hover: #137F5E;
+  --brand-tint: #12251E;
+  --brand-ring: rgba(46, 156, 116, 0.25);
+
+  --data-accent: #D98A3D;
+
+  --success: #3FAE86;
+  --success-tint: rgba(63, 174, 134, 0.14);
+  --warning: #D69B45;
+  --warning-text: #E2AC59;
+  --warning-tint: rgba(214, 155, 69, 0.14);
+  --danger: #D9615A;
+  --danger-hover: #E07069;
+  --danger-tint: rgba(217, 97, 90, 0.14);
+
+  --shadow-overlay: 0 1px 2px rgba(0, 0, 0, 0.25), 0 8px 24px rgba(0, 0, 0, 0.45);
+  --scrim: rgba(0, 0, 0, 0.56);
+
+  --dot-meal-0: #6BA3C4;
+  --dot-meal-1: #B392C2;
+  --dot-meal-2: #7FB094;
+  --dot-meal-3: #C49E6E;
+}

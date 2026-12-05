@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { useToast } from './hooks/useToast';
 import { useExpenseTracker } from './hooks/useExpenseTracker';
 import { exportMonthToExcel, exportMonthToPDF } from './utils/exportReports';
+import { formatMonthTitle } from './utils/dateHelpers';
 import { AuthPage } from './components/AuthPage';
 import { Header } from './components/Header';
 import { SummaryCards } from './components/SummaryCards';
@@ -23,8 +24,9 @@ import { ConfirmationModal } from './components/Modals/ConfirmationModal';
 import { ToastNotification } from './components/Modals/ToastNotification';
 import { UserProfileModal } from './components/UserProfileModal';
 import { YearlyReportModal } from './components/YearlyReportModal';
+import { TokenReferencePage } from './components/domain/TokenReferencePage';
+import { Skeleton } from './components/ui';
 
-// ─── Inner app (requires authentication) ─────────────────────────────────────
 function AppInner() {
   const { toasts, addToast, removeToast } = useToast();
   const { isAuthenticated, isLoading: authLoading, logout } = useAuth();
@@ -67,7 +69,6 @@ function AppInner() {
     clearData,
   } = useExpenseTracker(addToast);
 
-  // Listen for unauthorized events (token expired) and log out
   useEffect(() => {
     const handle = () => {
       addToast('Session expired. Please sign in again.', 'error');
@@ -77,12 +78,13 @@ function AppInner() {
     return () => window.removeEventListener('drachma:unauthorized', handle);
   }, [logout, addToast]);
 
-  // UI view state
   const [activeView, setActiveView] = useState('calendar');
   const [isMobileQuickMode, setIsMobileQuickMode] = useState(false);
 
   useEffect(() => {
-    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+    const isStandalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      window.navigator.standalone;
     const isSmallScreen = window.innerWidth < 640;
     if (isStandalone || isSmallScreen) {
       setIsMobileQuickMode(true);
@@ -110,8 +112,24 @@ function AppInner() {
     title: '',
     message: '',
     confirmText: 'Delete',
+    isDestructive: true,
+    requireTyped: '',
     onConfirm: () => {},
   });
+
+  const [isTokensRoute, setIsTokensRoute] = useState(
+    () => typeof window !== 'undefined' && window.location.hash === '#tokens'
+  );
+
+  useEffect(() => {
+    const onHashChange = () => setIsTokensRoute(window.location.hash === '#tokens');
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  if (isTokensRoute) {
+    return <TokenReferencePage />;
+  }
 
   const handleOpenMarkAsPaid = (recurringItemId = null) => {
     setSelectedPaymentItemId(recurringItemId);
@@ -120,8 +138,14 @@ function AppInner() {
 
   const handleExportExcel = () => {
     try {
-      exportMonthToExcel({ selectedMonth, monthlyStats, mealTracker, expenses, recurringItems, currency: settings.currency || 'INR' });
-      addToast('Excel report downloaded', 'success');
+      exportMonthToExcel({
+        selectedMonth,
+        monthlyStats,
+        mealTracker,
+        expenses,
+        recurringItems,
+        currency: 'INR',
+      });
     } catch (err) {
       console.error('Failed to export Excel:', err);
       addToast('Failed to export Excel report', 'error');
@@ -130,8 +154,14 @@ function AppInner() {
 
   const handleExportPDF = () => {
     try {
-      exportMonthToPDF({ selectedMonth, monthlyStats, mealTracker, expenses, recurringItems, currency: settings.currency || 'INR' });
-      addToast('PDF report downloaded', 'success');
+      exportMonthToPDF({
+        selectedMonth,
+        monthlyStats,
+        mealTracker,
+        expenses,
+        recurringItems,
+        currency: 'INR',
+      });
     } catch (err) {
       console.error('Failed to export PDF:', err);
       addToast('Failed to export PDF report', 'error');
@@ -158,55 +188,31 @@ function AppInner() {
     }
   };
 
-  const handleDeleteExpenseRequest = (expenseId) => {
-    setConfirmConfig({
-      isOpen: true,
-      title: 'Delete Expense',
-      message: 'Are you sure you want to delete this expense record?',
-      confirmText: 'Delete',
-      isDestructive: true,
-      onConfirm: () => {
-        deleteExpense(expenseId);
-        setConfirmConfig((prev) => ({ ...prev, isOpen: false }));
-      },
-    });
+  // Tier 1: Single expense delete — direct with Undo toast (§4)
+  const handleDeleteExpenseDirect = (expenseId) => {
+    deleteExpense(expenseId);
   };
 
-  const handleDeleteMultipleExpensesRequest = (expenseIds = []) => {
-    setConfirmConfig({
-      isOpen: true,
-      title: `Delete ${expenseIds.length} Expenses`,
-      message: `Are you sure you want to delete ${expenseIds.length} selected expense records?`,
-      confirmText: 'Delete All Selected',
-      isDestructive: true,
-      onConfirm: () => {
-        deleteMultipleExpenses(expenseIds);
-        setConfirmConfig((prev) => ({ ...prev, isOpen: false }));
-      },
-    });
+  // Tier 1: Bulk expense delete — direct with Undo toast (§5.3)
+  const handleDeleteMultipleDirect = (expenseIds = []) => {
+    deleteMultipleExpenses(expenseIds);
   };
 
-  const handleDeleteRecurringItemRequest = (item) => {
-    setConfirmConfig({
-      isOpen: true,
-      title: `Delete "${item.name}"`,
-      message: `Are you sure you want to delete "${item.name}"? Calendar markings will be removed.`,
-      confirmText: 'Delete Item',
-      isDestructive: true,
-      onConfirm: () => {
-        deleteRecurringItem(item.id);
-        setConfirmConfig((prev) => ({ ...prev, isOpen: false }));
-      },
-    });
+  // Tier 1: Meal template delete — direct or confirmed; keep simple Tier 1 delete
+  const handleDeleteRecurringItemDirect = (item) => {
+    deleteRecurringItem(item.id);
   };
 
+  // Tier 3: Irreversible bulk clear requires typed "DELETE" (§4 & §5.9)
   const handleClearAllRequest = () => {
     setConfirmConfig({
       isOpen: true,
-      title: 'Erase All Records',
-      message: 'Permanently delete all meal logs and expense records?',
-      confirmText: 'Clear Everything',
+      title: 'Clear all records',
+      message:
+        'This permanently erases all logged meals, miscellaneous expenses, budgets, and settlements.',
+      confirmText: 'Clear all records',
       isDestructive: true,
+      requireTyped: 'DELETE',
       onConfirm: () => {
         clearData();
         setConfirmConfig((prev) => ({ ...prev, isOpen: false }));
@@ -231,36 +237,32 @@ function AppInner() {
     updateSettings({ theme: nextTheme });
   };
 
-  // ── Auth loading state ────────────────────────────────────────────────────
   if (authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F8F8F9] dark:bg-[#0E1013]">
-        <div className="flex flex-col items-center gap-2">
-          <div className="w-7 h-7 border-2 border-neutral-300 dark:border-neutral-700 border-t-emerald-700 dark:border-t-emerald-400 rounded-full animate-spin" />
-          <p className="text-xs font-medium text-neutral-500">Loading...</p>
+      <div className="min-h-screen flex items-center justify-center bg-page p-8">
+        <div className="w-full max-w-[400px] space-y-4">
+          <Skeleton className="h-8 w-32" />
+          <Skeleton className="h-64 w-full" />
         </div>
       </div>
     );
   }
 
-  // ── Unauthenticated — show login page ─────────────────────────────────────
   if (!isAuthenticated) {
     return <AuthPage />;
   }
 
-  // ── Data loading state ────────────────────────────────────────────────────
   if (!isLoaded) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F8F8F9] dark:bg-[#0E1013]">
-        <div className="flex flex-col items-center gap-2">
-          <div className="w-7 h-7 border-2 border-neutral-300 dark:border-neutral-700 border-t-emerald-700 dark:border-t-emerald-400 rounded-full animate-spin" />
-          <p className="text-xs font-medium text-neutral-500">Loading ledger...</p>
-        </div>
+      <div className="min-h-screen bg-page p-4 sm:p-8 space-y-6">
+        <Skeleton className="h-16 w-full" />
+        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-96 w-full" />
       </div>
     );
   }
 
-  // ── Mobile PWA Quick Entry View ───────────────────────────────────────────
+  // Mobile Day View
   if (isMobileQuickMode) {
     return (
       <>
@@ -269,14 +271,32 @@ function AppInner() {
           onSelectDate={handleSelectDate}
           dailyStats={selectedDateStats}
           recurringItems={recurringItems}
-          currency={settings.currency || 'INR'}
+          currency="INR"
           onToggleMeal={toggleMealMark}
           onAddExpense={addExpense}
-          onDeleteExpense={handleDeleteExpenseRequest}
+          onDeleteExpense={handleDeleteExpenseDirect}
           onSwitchToDashboard={() => setIsMobileQuickMode(false)}
+          onOpenSettings={() => setIsSettingsOpen(true)}
+          onOpenProfile={() => setIsProfileOpen(true)}
           theme={settings.theme}
           onToggleTheme={toggleTheme}
         />
+
+        <SettingsModal
+          isOpen={isSettingsOpen}
+          selectedMonth={selectedMonth}
+          settings={settings}
+          onUpdateSettings={updateSettings}
+          onExportExcel={handleExportExcel}
+          onExportPDF={handleExportPDF}
+          onExportJSON={exportData}
+          onImportData={importData}
+          onRunMaintenance={runMaintenance}
+          onRequestClearAll={handleClearAllRequest}
+          onClose={() => setIsSettingsOpen(false)}
+        />
+
+        <UserProfileModal isOpen={isProfileOpen} onClose={() => setIsProfileOpen(false)} />
 
         <ConfirmationModal
           isOpen={confirmConfig.isOpen}
@@ -284,6 +304,7 @@ function AppInner() {
           message={confirmConfig.message}
           confirmText={confirmConfig.confirmText}
           isDestructive={confirmConfig.isDestructive}
+          requireTyped={confirmConfig.requireTyped}
           onConfirm={confirmConfig.onConfirm}
           onCancel={() => setConfirmConfig((prev) => ({ ...prev, isOpen: false }))}
         />
@@ -293,11 +314,8 @@ function AppInner() {
     );
   }
 
-  // ── Full Web Dashboard View ───────────────────────────────────────────────
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8F8F9] dark:bg-[#0E1013] text-neutral-900 dark:text-neutral-100 antialiased">
-      
-      {/* 1. Header */}
+    <div className="min-h-screen flex flex-col bg-page text-ink-primary antialiased">
       <Header
         selectedMonth={selectedMonth}
         onPreviousMonth={goToPreviousMonth}
@@ -312,63 +330,54 @@ function AppInner() {
         setActiveView={setActiveView}
         theme={settings.theme}
         onToggleTheme={toggleTheme}
-        onExportExcel={handleExportExcel}
-        onExportPDF={handleExportPDF}
         onExportJSON={exportData}
         onToggleMobileQuickMode={() => setIsMobileQuickMode(true)}
         onOpenProfile={() => setIsProfileOpen(true)}
         onOpenYearlyReport={() => setIsYearlyReportOpen(true)}
       />
 
-      {/* Main Full-Screen Dynamic Container */}
-      <main className="w-full px-4 sm:px-6 lg:px-8 py-5 flex-1 flex flex-col space-y-4">
-        
-        {/* Smart Quick Input Bar (Natural Language Parsing) */}
-        <SmartQuickInputBar
-          onAddExpense={addExpense}
-          currency={settings.currency || 'INR'}
-          addToast={addToast}
-        />
+      <main className="w-full px-4 sm:px-8 py-6 flex-1 flex flex-col gap-6">
+        {/* Top row: Month title left, 640px quick entry right (§5.2) */}
+        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+          <div className="shrink-0 pt-2">
+            <h1 className="text-title text-ink-primary">{formatMonthTitle(selectedMonth)}</h1>
+          </div>
 
-        {/* 2. KPI Summary Cards with Budgeting Goal */}
+          <SmartQuickInputBar onAddExpense={addExpense} currency="INR" />
+        </div>
+
         <SummaryCards
           stats={monthlyStats}
-          currency={settings.currency || 'INR'}
+          currency="INR"
           onOpenBudgetingModal={() => setIsBudgetModalOpen(true)}
         />
 
-        {/* 3. Main Views */}
         {activeView === 'calendar' && (
-          <div className="flex flex-col xl:flex-row gap-4 items-start flex-1 w-full">
-            
-            {/* Calendar Grid */}
-            <div className="flex-1 min-w-0 w-full h-full flex flex-col">
+          <div className="flex flex-col xl:flex-row gap-6 items-start flex-1 w-full">
+            <div className="flex-1 min-w-0 w-full">
               <Calendar
                 selectedMonth={selectedMonth}
                 selectedDate={selectedDate}
                 onSelectDate={handleSelectDate}
                 dailyStatsMap={monthlyStats.dailyMap || {}}
-                recurringItems={recurringItems}
-                currency={settings.currency || 'INR'}
-                onOpenAddExpenseForDate={(dateStr) => handleOpenAddExpense(dateStr)}
+                currency="INR"
               />
             </div>
 
-            {/* Sidebar Selected-Day Detail Panel */}
-            <div className="hidden xl:block w-[340px] 2xl:w-[370px] shrink-0 sticky top-20">
+            <div className="hidden xl:block w-[380px] shrink-0 sticky top-20">
               <DailyPanel
                 selectedDate={selectedDate}
                 dailyStats={selectedDateStats}
                 recurringItems={recurringItems}
-                currency={settings.currency || 'INR'}
+                currency="INR"
                 onToggleMeal={toggleMealMark}
                 onOpenAddExpense={(dateStr) => handleOpenAddExpense(dateStr)}
                 onEditExpense={handleOpenEditExpense}
-                onDeleteExpense={handleDeleteExpenseRequest}
+                onDeleteExpense={handleDeleteExpenseDirect}
                 onSaveNotes={setDayMealNotes}
+                onOpenLightbox={(imgSrc) => setLightboxImage(imgSrc)}
               />
             </div>
-
           </div>
         )}
 
@@ -376,11 +385,11 @@ function AppInner() {
           <ExpenseListView
             expenses={expenses}
             selectedMonth={selectedMonth}
-            currency={settings.currency || 'INR'}
+            currency="INR"
             onOpenAddExpense={() => handleOpenAddExpense()}
             onEditExpense={handleOpenEditExpense}
-            onDeleteExpense={handleDeleteExpenseRequest}
-            onDeleteMultipleExpenses={handleDeleteMultipleExpensesRequest}
+            onDeleteExpense={handleDeleteExpenseDirect}
+            onDeleteMultipleExpenses={handleDeleteMultipleDirect}
             onBatchUpdateCategory={batchUpdateCategory}
             onExportExcel={handleExportExcel}
             onExportPDF={handleExportPDF}
@@ -395,7 +404,8 @@ function AppInner() {
         {activeView === 'analytics' && (
           <AnalyticsView
             monthlyStats={monthlyStats}
-            currency={settings.currency || 'INR'}
+            recurringItems={recurringItems}
+            currency="INR"
             onExportExcel={handleExportExcel}
             onExportPDF={handleExportPDF}
             onSelectDate={(dateStr) => {
@@ -404,36 +414,38 @@ function AppInner() {
             }}
           />
         )}
-
       </main>
 
       {/* Mobile Selected-Day Modal */}
       {isMobileDailyModalOpen && (
-        <div className="xl:hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 animate-fade-in-scale">
-          <div className="w-full max-w-md max-h-[85vh] flex flex-col">
-            <DailyPanel
-              selectedDate={selectedDate}
-              dailyStats={selectedDateStats}
-              recurringItems={recurringItems}
-              currency={settings.currency || 'INR'}
-              onToggleMeal={toggleMealMark}
-              onOpenAddExpense={(dateStr) => handleOpenAddExpense(dateStr)}
-              onEditExpense={handleOpenEditExpense}
-              onDeleteExpense={handleDeleteExpenseRequest}
-              onSaveNotes={setDayMealNotes}
-              onClose={() => setIsMobileDailyModalOpen(false)}
-              isModal={true}
-            />
-          </div>
+        <div
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setIsMobileDailyModalOpen(false);
+          }}
+          className="xl:hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--scrim)]"
+        >
+          <DailyPanel
+            selectedDate={selectedDate}
+            dailyStats={selectedDateStats}
+            recurringItems={recurringItems}
+            currency="INR"
+            onToggleMeal={toggleMealMark}
+            onOpenAddExpense={(dateStr) => handleOpenAddExpense(dateStr)}
+            onEditExpense={handleOpenEditExpense}
+            onDeleteExpense={handleDeleteExpenseDirect}
+            onSaveNotes={setDayMealNotes}
+            onOpenLightbox={(imgSrc) => setLightboxImage(imgSrc)}
+            onClose={() => setIsMobileDailyModalOpen(false)}
+            isModal
+          />
         </div>
       )}
 
-      {/* Modals & Drawers */}
       <ExpenseFormModal
         isOpen={isExpenseModalOpen}
         initialDate={expenseFormTargetDate || selectedDate}
         editingExpense={editingExpense}
-        currency={settings.currency || 'INR'}
+        currency="INR"
         onSave={handleSaveExpense}
         onClose={() => setIsExpenseModalOpen(false)}
       />
@@ -443,7 +455,7 @@ function AppInner() {
         selectedMonth={selectedMonth}
         monthlyStats={monthlyStats}
         budgets={budgets}
-        currency={settings.currency || 'INR'}
+        currency="INR"
         onSaveBudget={saveBudget}
         onClose={() => setIsBudgetModalOpen(false)}
       />
@@ -458,12 +470,12 @@ function AppInner() {
         isOpen={isRecurringPanelOpen}
         recurringItems={recurringItems}
         mealTracker={mealTracker}
-        currency={settings.currency || 'INR'}
+        currency="INR"
         onClose={() => setIsRecurringPanelOpen(false)}
         onAdd={addRecurringItem}
         onUpdate={updateRecurringItem}
         onToggleActive={toggleRecurringItemActive}
-        onDeleteRequest={handleDeleteRecurringItemRequest}
+        onDeleteRequest={handleDeleteRecurringItemDirect}
         onOpenMarkAsPaid={(itemId) => handleOpenMarkAsPaid(itemId)}
       />
 
@@ -472,7 +484,7 @@ function AppInner() {
         recurringItems={recurringItems}
         mealTracker={mealTracker}
         payments={payments}
-        currency={settings.currency || 'INR'}
+        currency="INR"
         defaultItemId={selectedPaymentItemId}
         onClose={() => setIsLunchPaymentModalOpen(false)}
         onMarkAsPaid={markMealsAsPaid}
@@ -488,6 +500,7 @@ function AppInner() {
 
       <SettingsModal
         isOpen={isSettingsOpen}
+        selectedMonth={selectedMonth}
         settings={settings}
         onUpdateSettings={updateSettings}
         onExportExcel={handleExportExcel}
@@ -499,17 +512,12 @@ function AppInner() {
         onClose={() => setIsSettingsOpen(false)}
       />
 
-      {/* New: User Profile Modal */}
-      <UserProfileModal
-        isOpen={isProfileOpen}
-        onClose={() => setIsProfileOpen(false)}
-      />
+      <UserProfileModal isOpen={isProfileOpen} onClose={() => setIsProfileOpen(false)} />
 
-      {/* New: Yearly Report Modal */}
       <YearlyReportModal
         isOpen={isYearlyReportOpen}
         onClose={() => setIsYearlyReportOpen(false)}
-        currency={settings.currency || 'INR'}
+        currency="INR"
       />
 
       <ConfirmationModal
@@ -518,6 +526,7 @@ function AppInner() {
         message={confirmConfig.message}
         confirmText={confirmConfig.confirmText}
         isDestructive={confirmConfig.isDestructive}
+        requireTyped={confirmConfig.requireTyped}
         onConfirm={confirmConfig.onConfirm}
         onCancel={() => setConfirmConfig((prev) => ({ ...prev, isOpen: false }))}
       />
@@ -527,7 +536,6 @@ function AppInner() {
   );
 }
 
-// ─── Root export with AuthProvider ───────────────────────────────────────────
 export function App() {
   return (
     <AuthProvider>

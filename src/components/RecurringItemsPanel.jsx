@@ -1,19 +1,61 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { formatCurrency } from '../constants/currencies';
 import { validateRecurringItem } from '../utils/validation';
 import { getTodayDateStr, formatDateDisplay } from '../utils/dateHelpers';
 import { getPaidTillDate } from '../utils/calculations';
+import { Edit3, Trash2 } from 'lucide-react';
 import {
-  X,
-  Plus,
-  UtensilsCrossed,
-  Edit3,
-  Trash2,
-  Power,
-  Receipt,
-} from 'lucide-react';
+  Drawer,
+  Button,
+  Field,
+  Input,
+  CurrencyInput,
+  Switch,
+  OverflowMenu,
+} from './ui';
+import { MealDot } from './domain/MealDot';
 
-const COMMON_ICONS = ['🍽️', '🥘', '☕', '🥪', '🥗', '🍕', '🍲', '🥛', '🍎', '🍜'];
+function sortByTimeOfDay(items) {
+  const rank = (name) => {
+    const n = String(name || '').toLowerCase();
+    if (n.includes('breakfast') || n.includes('morning')) return 1;
+    if (n.includes('lunch')) return 2;
+    if (n.includes('tea') || n.includes('snack')) return 3;
+    if (n.includes('dinner')) return 4;
+    return 5;
+  };
+  return [...items].sort((a, b) => rank(a.name) - rank(b.name));
+}
+
+function getSettlementVerdict(itemId, mealTracker, todayStr) {
+  const markedDates = mealTracker
+    .filter((entry) => !!entry.mealsMarked?.[itemId])
+    .map((e) => e.date)
+    .sort();
+  if (markedDates.length === 0) return { text: 'No meals logged yet', behind: false };
+
+  const paidTill = getPaidTillDate(itemId, mealTracker);
+  const unpaidDates = mealTracker
+    .filter((entry) => {
+      const marked = !!entry.mealsMarked?.[itemId];
+      const paid = !!(entry.mealsPaid?.[itemId]?.paid || entry.mealsPaid?.[itemId] === true);
+      return marked && !paid && entry.date <= todayStr;
+    })
+    .map((e) => e.date)
+    .sort();
+
+  if (unpaidDates.length === 0 && paidTill) {
+    return {
+      text: `Settled through ${formatDateDisplay(paidTill, 'short')} · on schedule`,
+      behind: false,
+    };
+  }
+  const count = unpaidDates.length;
+  return {
+    text: `${count} ${count === 1 ? 'day' : 'days'} behind`,
+    behind: true,
+  };
+}
 
 export const RecurringItemsPanel = ({
   isOpen,
@@ -29,6 +71,7 @@ export const RecurringItemsPanel = ({
 }) => {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
+  const [confirmDeactivateId, setConfirmDeactivateId] = useState(null);
 
   const [formState, setFormState] = useState({
     name: '',
@@ -37,21 +80,14 @@ export const RecurringItemsPanel = ({
     startDate: getTodayDateStr(),
     endDate: '',
     isActive: true,
-    icon: '🍽️',
+    icon: '',
     description: '',
   });
-
   const [formErrors, setFormErrors] = useState({});
 
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && isOpen) onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
+  const todayStr = getTodayDateStr();
+  const sortedItems = useMemo(() => sortByTimeOfDay(recurringItems), [recurringItems]);
+  const nextActive = sortedItems.find((i) => i.isActive !== false);
 
   const handleOpenAdd = () => {
     setEditingItem(null);
@@ -62,7 +98,7 @@ export const RecurringItemsPanel = ({
       startDate: getTodayDateStr(),
       endDate: '',
       isActive: true,
-      icon: '🍽️',
+      icon: '',
       description: '',
     });
     setFormErrors({});
@@ -73,12 +109,12 @@ export const RecurringItemsPanel = ({
     setEditingItem(item);
     setFormState({
       name: item.name,
-      pricePerOccurrence: item.pricePerOccurrence,
+      pricePerOccurrence: String(item.pricePerOccurrence),
       frequency: item.frequency || 'daily',
       startDate: item.startDate || getTodayDateStr(),
       endDate: item.endDate || '',
       isActive: item.isActive !== false,
-      icon: item.icon || '🍽️',
+      icon: '',
       description: item.description || '',
     });
     setFormErrors({});
@@ -108,253 +144,192 @@ export const RecurringItemsPanel = ({
     setIsFormOpen(false);
   };
 
+  const handleSwitchToggle = (item) => {
+    const isActive = item.isActive !== false;
+    if (isActive) {
+      // Tier 2: inline confirmation when deactivating
+      setConfirmDeactivateId(item.id);
+    } else {
+      onToggleActive(item.id);
+    }
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-end bg-black/50">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="recurring-panel-title"
-        className="bg-white dark:bg-[#16191E] h-full w-full max-w-md shadow-xl border-l border-neutral-200 dark:border-neutral-800 flex flex-col text-neutral-900 dark:text-neutral-100 animate-slide-in-right"
-      >
-        <div className="px-4 py-3.5 border-b border-neutral-200 dark:border-neutral-800 flex items-center justify-between bg-neutral-50 dark:bg-neutral-850">
-          <div className="flex items-center gap-2">
-            <UtensilsCrossed className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
-            <div>
-              <h2 id="recurring-panel-title" className="text-sm font-semibold leading-none">
-                Meal Templates
-              </h2>
-              <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-1">
-                Manage recurring meals and settlement dates
-              </p>
-            </div>
-          </div>
+    <Drawer
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Meal templates"
+      subtitle={
+        nextActive
+          ? `Next: ${nextActive.name}, ${formatCurrency(nextActive.pricePerOccurrence, currency)}, ${formatDateDisplay(todayStr, 'short')}`
+          : undefined
+      }
+      showCloseX={false}
+      disableBackdropClose={isFormOpen}
+      footer={
+        isFormOpen ? (
+          <>
+            <Button variant="secondary" onClick={() => setIsFormOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="primary" onClick={handleFormSubmit}>
+              {editingItem ? 'Save template' : 'Add template'}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button variant="secondary" onClick={onClose}>
+              Done
+            </Button>
+            <Button variant="primary" onClick={handleOpenAdd}>
+              Add template
+            </Button>
+          </>
+        )
+      }
+    >
+      {isFormOpen ? (
+        <form onSubmit={handleFormSubmit} className="space-y-4" noValidate>
+          <Field label="Template name" htmlFor="rec-item-name" error={formErrors.name}>
+            <Input
+              id="rec-item-name"
+              type="text"
+              placeholder="Lunch, Dinner, Tea & Snacks"
+              value={formState.name}
+              onChange={(e) => setFormState({ ...formState, name: e.target.value })}
+              error={formErrors.name}
+              autoFocus
+            />
+          </Field>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 rounded-md text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-            aria-label="Close"
+          <Field
+            label="Rate per meal"
+            htmlFor="rec-item-price"
+            error={formErrors.pricePerOccurrence}
           >
-            <X className="w-4 h-4" />
-          </button>
+            <CurrencyInput
+              id="rec-item-price"
+              placeholder="110"
+              value={formState.pricePerOccurrence}
+              onChange={(e) =>
+                setFormState({ ...formState, pricePerOccurrence: e.target.value })
+              }
+              error={formErrors.pricePerOccurrence}
+            />
+          </Field>
+        </form>
+      ) : sortedItems.length === 0 ? (
+        <div className="py-12 text-center space-y-3">
+          <p className="text-sub text-ink-secondary">
+            No recurring meals yet. Add one and Drachma will fill it in for you each day.
+          </p>
         </div>
+      ) : (
+        <div className="divide-y divide-hairline">
+          {sortedItems.map((item, idx) => {
+            const isActive = item.isActive !== false;
+            const verdict = getSettlementVerdict(item.id, mealTracker, todayStr);
+            const isConfirmingDeactivate = confirmDeactivateId === item.id;
 
-        <div className="p-4 flex-1 overflow-y-auto space-y-4 text-xs">
-          {isFormOpen ? (
-            <form onSubmit={handleFormSubmit} className="p-3.5 rounded-md border border-neutral-200 dark:border-neutral-750 bg-neutral-50 dark:bg-neutral-850 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-semibold">
-                  {editingItem ? 'Edit Meal Template' : 'New Meal Template'}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setIsFormOpen(false)}
-                  className="text-[11px] text-neutral-500 hover:underline"
+            if (isConfirmingDeactivate) {
+              return (
+                <div
+                  key={item.id}
+                  className="py-4 flex items-center justify-between gap-3"
                 >
-                  Cancel
-                </button>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-neutral-600 dark:text-neutral-400 mb-1">
-                  Marker
-                </label>
-                <div className="flex flex-wrap gap-1">
-                  {COMMON_ICONS.map((icon) => (
-                    <button
-                      type="button"
-                      key={icon}
-                      onClick={() => setFormState({ ...formState, icon })}
-                      className={`text-base p-1.5 rounded-md border transition-colors ${
-                        formState.icon === icon
-                          ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/60'
-                          : 'border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800'
-                      }`}
+                  <span className="text-body text-ink-primary">
+                    Deactivate {item.name}?
+                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setConfirmDeactivateId(null)}
                     >
-                      {icon}
-                    </button>
-                  ))}
+                      Cancel
+                    </Button>
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      onClick={() => {
+                        onToggleActive(item.id);
+                        setConfirmDeactivateId(null);
+                      }}
+                    >
+                      Deactivate
+                    </Button>
+                  </div>
                 </div>
-              </div>
+              );
+            }
 
-              <div>
-                <label htmlFor="rec-item-name" className="block text-[11px] font-semibold text-neutral-600 dark:text-neutral-400 mb-1">
-                  Name <span className="text-red-500">*</span>
-                </label>
-                <input
-                  id="rec-item-name"
-                  type="text"
-                  placeholder="e.g. Lunch, Dinner, Morning Tea"
-                  value={formState.name}
-                  onChange={(e) => setFormState({ ...formState, name: e.target.value })}
-                  className="w-full p-2 rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 focus:border-emerald-600 focus:outline-none"
-                  required
-                />
-                {formErrors.name && <p className="text-[11px] text-red-500 mt-1">{formErrors.name}</p>}
-              </div>
-
-              <div>
-                <label htmlFor="rec-item-price" className="block text-[11px] font-semibold text-neutral-600 dark:text-neutral-400 mb-1">
-                  Price per occurrence <span className="text-red-500">*</span>
-                </label>
-                <input
-                  id="rec-item-price"
-                  type="number"
-                  step="any"
-                  min="1"
-                  placeholder="100"
-                  value={formState.pricePerOccurrence}
-                  onChange={(e) => setFormState({ ...formState, pricePerOccurrence: e.target.value })}
-                  className="w-full p-2 rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 focus:border-emerald-600 focus:outline-none tabular-nums"
-                  required
-                />
-                {formErrors.pricePerOccurrence && (
-                  <p className="text-[11px] text-red-500 mt-1">{formErrors.pricePerOccurrence}</p>
-                )}
-              </div>
-
-              <div className="flex justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setIsFormOpen(false)}
-                  className="px-3 py-1.5 font-medium rounded-md border border-neutral-300 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-3.5 py-1.5 font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-md"
-                >
-                  {editingItem ? 'Update' : 'Save'}
-                </button>
-              </div>
-            </form>
-          ) : (
-            <button
-              type="button"
-              onClick={handleOpenAdd}
-              className="w-full py-2 px-3 rounded-md border border-dashed border-neutral-300 dark:border-neutral-700 hover:border-emerald-600 text-neutral-700 dark:text-neutral-300 hover:text-emerald-700 dark:hover:text-emerald-400 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Meal Template</span>
-            </button>
-          )}
-
-          <div className="space-y-2.5">
-            {recurringItems.length === 0 ? (
-              <div className="py-6 text-center border border-dashed border-neutral-200 dark:border-neutral-800 rounded-md text-neutral-400">
-                No templates configured.
-              </div>
-            ) : (
-              recurringItems.map((item) => {
-                const isActive = item.isActive !== false;
-                const paidTillDate = getPaidTillDate(item.id, mealTracker);
-
-                return (
-                  <div
-                    key={item.id}
-                    className={`p-3 rounded-md border transition-colors space-y-2.5 ${
-                      isActive
-                        ? 'bg-white dark:bg-neutral-850 border-neutral-200 dark:border-neutral-750'
-                        : 'bg-neutral-50 dark:bg-neutral-900 border-neutral-200 dark:border-neutral-800 opacity-60'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="text-lg p-1.5 rounded bg-neutral-100 dark:bg-neutral-800 shrink-0">
-                          {item.icon || '•'}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <h4 className="font-semibold text-neutral-900 dark:text-white truncate">
-                              {item.name}
-                            </h4>
-                            <span
-                              className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${
-                                isActive
-                                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                                  : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800'
-                              }`}
-                            >
-                              {isActive ? 'Active' : 'Paused'}
-                            </span>
-                          </div>
-                          <div className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 tabular-nums">
-                            {formatCurrency(item.pricePerOccurrence, currency)} / occurrence
-                          </div>
-                        </div>
+            return (
+              <div key={item.id} className="py-4 space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex items-center gap-3">
+                    <MealDot item={item} indexHint={idx} size={8} />
+                    <div className="min-w-0">
+                      <div className="text-body text-ink-primary truncate">
+                        {item.name}
                       </div>
-
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => onToggleActive(item.id)}
-                          className="p-1.5 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 rounded hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                          title={isActive ? 'Pause' : 'Activate'}
-                          aria-label={isActive ? `Pause ${item.name}` : `Activate ${item.name}`}
-                        >
-                          <Power className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEdit(item)}
-                          className="p-1.5 text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200 rounded hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                          title="Edit"
-                          aria-label={`Edit ${item.name}`}
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteRequest(item)}
-                          className="p-1.5 text-neutral-400 hover:text-red-600 dark:hover:text-red-400 rounded hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                          title="Delete"
-                          aria-label={`Delete ${item.name}`}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                      <div className="text-label text-ink-secondary tabular-nums">
+                        {formatCurrency(item.pricePerOccurrence, currency)} per meal
                       </div>
-                    </div>
-
-                    <div className="pt-2 border-t border-neutral-200 dark:border-neutral-750 flex items-center justify-between gap-2">
-                      <span className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                        {paidTillDate ? (
-                          <span className="text-emerald-700 dark:text-emerald-400 font-medium tabular-nums">
-                            Paid through {formatDateDisplay(paidTillDate, 'short')}
-                          </span>
-                        ) : (
-                          <span>No settlements yet</span>
-                        )}
-                      </span>
-
-                      {onOpenMarkAsPaid && (
-                        <button
-                          type="button"
-                          onClick={() => onOpenMarkAsPaid(item.id)}
-                          className="px-2.5 py-1 text-[11px] font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-md flex items-center gap-1 transition-colors"
-                        >
-                          <Receipt className="w-3 h-3" />
-                          <span>Settle</span>
-                        </button>
-                      )}
                     </div>
                   </div>
-                );
-              })
-            )}
-          </div>
-        </div>
 
-        <div className="px-4 py-3 border-t border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-850 flex justify-end">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3.5 py-1.5 text-xs font-medium rounded-md border border-neutral-300 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-          >
-            Done
-          </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Switch
+                      id={`tpl-switch-${item.id}`}
+                      checked={isActive}
+                      onChange={() => handleSwitchToggle(item)}
+                      label={isActive ? 'Active' : 'Paused'}
+                    />
+                    <OverflowMenu
+                      ariaLabel={`Actions for ${item.name}`}
+                      items={[
+                        {
+                          id: 'edit',
+                          label: 'Edit',
+                          icon: Edit3,
+                          onClick: () => handleOpenEdit(item),
+                        },
+                        {
+                          id: 'delete',
+                          label: 'Delete',
+                          icon: Trash2,
+                          danger: true,
+                          onClick: () => onDeleteRequest(item),
+                        },
+                      ]}
+                    />
+                  </div>
+                </div>
+
+                <div className="pl-5 flex items-center justify-between gap-3">
+                  <span
+                    className={`text-label tabular-nums ${
+                      verdict.behind ? 'text-warning-text' : 'text-ink-secondary'
+                    }`}
+                  >
+                    {verdict.text}
+                  </span>
+
+                  {onOpenMarkAsPaid && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => onOpenMarkAsPaid(item.id)}
+                    >
+                      Settle
+                    </Button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </div>
-      </div>
-    </div>
+      )}
+    </Drawer>
   );
 };

@@ -70,7 +70,7 @@ export const calculateDailyTotals = (dateStr, mealTrackerEntries = [], expenses 
           markedItemsDetails.push({
             id: item.id,
             name: item.name,
-            icon: item.icon || '🍽️',
+            icon: item.icon || '',
             price,
             isPaid,
           });

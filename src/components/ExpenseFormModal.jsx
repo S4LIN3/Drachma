@@ -1,9 +1,18 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { EXPENSE_CATEGORIES } from '../constants/categories';
 import { formatCurrency } from '../constants/currencies';
 import { validateExpense } from '../utils/validation';
 import { getTodayDateStr } from '../utils/dateHelpers';
-import { X, ShoppingBag, Camera, Trash2 } from 'lucide-react';
+import { Upload, X } from 'lucide-react';
+import {
+  Modal,
+  Button,
+  Field,
+  Input,
+  CurrencyInput,
+  SearchableSelect,
+  Textarea,
+} from './ui';
 
 export const ExpenseFormModal = ({
   isOpen,
@@ -19,53 +28,71 @@ export const ExpenseFormModal = ({
     description: '',
     category: 'food',
     unitPrice: '',
-    quantity: 1,
+    quantity: '1',
     notes: '',
     attachment: '',
   });
-
-  const [errors, setErrors] = useState({});
+  const [showQuantity, setShowQuantity] = useState(false);
+  const [touched, setTouched] = useState({});
+  const [submitted, setSubmitted] = useState(false);
 
   useEffect(() => {
+    if (!isOpen) return;
     if (editingExpense) {
+      const qty = Number(editingExpense.quantity) || 1;
       setFormData({
         date: editingExpense.date || initialDate || getTodayDateStr(),
         description: editingExpense.description || '',
         category: editingExpense.category || 'food',
-        unitPrice: editingExpense.unitPrice || '',
-        quantity: editingExpense.quantity || 1,
+        unitPrice: editingExpense.unitPrice ? String(editingExpense.unitPrice) : '',
+        quantity: String(qty),
         notes: editingExpense.notes || '',
         attachment: editingExpense.attachment || '',
       });
+      setShowQuantity(qty > 1);
     } else {
       setFormData({
         date: initialDate || getTodayDateStr(),
         description: '',
         category: 'food',
         unitPrice: '',
-        quantity: 1,
+        quantity: '1',
         notes: '',
         attachment: '',
       });
+      setShowQuantity(false);
     }
-    setErrors({});
+    setTouched({});
+    setSubmitted(false);
   }, [editingExpense, initialDate, isOpen]);
 
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && isOpen) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
-
   const unitPriceNum = Number(formData.unitPrice) || 0;
-  const quantityNum = Number(formData.quantity) || 1;
+  const quantityNum = Math.max(1, parseInt(formData.quantity, 10) || 1);
   const computedTotal = unitPriceNum * quantityNum;
+
+  const validation = useMemo(
+    () =>
+      validateExpense({
+        ...formData,
+        unitPrice: unitPriceNum,
+        quantity: quantityNum,
+      }),
+    [formData, unitPriceNum, quantityNum]
+  );
+
+  const isDirty = Boolean(
+    formData.description.trim() || formData.unitPrice || formData.notes.trim() || formData.attachment
+  );
+
+  const categoryOptions = useMemo(
+    () =>
+      EXPENSE_CATEGORIES.map((c) => ({
+        value: c.id,
+        label: c.label,
+        dotColor: c.dotColor,
+      })),
+    []
+  );
 
   const handleImageUpload = (e) => {
     const file = e.target.files?.[0];
@@ -86,11 +113,9 @@ export const ExpenseFormModal = ({
             height *= MAX_WIDTH / width;
             width = MAX_WIDTH;
           }
-        } else {
-          if (height > MAX_HEIGHT) {
-            width *= MAX_HEIGHT / height;
-            height = MAX_HEIGHT;
-          }
+        } else if (height > MAX_HEIGHT) {
+          width *= MAX_HEIGHT / height;
+          height = MAX_HEIGHT;
         }
 
         canvas.width = width;
@@ -107,12 +132,9 @@ export const ExpenseFormModal = ({
   };
 
   const handleSubmit = (e) => {
-    e.preventDefault();
-    const validation = validateExpense(formData);
-    if (!validation.isValid) {
-      setErrors(validation.errors);
-      return;
-    }
+    e?.preventDefault();
+    setSubmitted(true);
+    if (!validation.isValid) return;
 
     onSave({
       ...formData,
@@ -123,196 +145,172 @@ export const ExpenseFormModal = ({
     onClose();
   };
 
+  const fieldErr = (name) =>
+    submitted || touched[name] ? validation.errors[name] : undefined;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 animate-fade-in-scale">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="expense-form-title"
-        className="bg-white dark:bg-[#16191E] rounded-lg border border-neutral-200 dark:border-neutral-800 shadow-xl max-w-md w-full max-h-[90vh] flex flex-col overflow-hidden text-neutral-900 dark:text-neutral-100"
-      >
-        <div className="px-4 py-3.5 border-b border-neutral-200 dark:border-neutral-800 flex items-center justify-between bg-neutral-50 dark:bg-neutral-850">
-          <div className="flex items-center gap-2">
-            <ShoppingBag className="w-4 h-4 text-neutral-500" />
-            <h3 id="expense-form-title" className="text-sm font-semibold">
-              {editingExpense ? 'Edit Expense' : 'Add Expense'}
-            </h3>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 rounded-md text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-            aria-label="Close"
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title={editingExpense ? 'Edit expense' : 'Add expense'}
+      size="sm"
+      showCloseX
+      disableBackdropClose={isDirty}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            disabled={!validation.isValid}
+            onClick={handleSubmit}
           >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+            {editingExpense ? 'Save expense' : 'Save expense'}
+          </Button>
+        </>
+      }
+    >
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <Field label="Date" htmlFor="expense-date" error={fieldErr('date')}>
+          <Input
+            id="expense-date"
+            type="date"
+            value={formData.date}
+            onChange={(e) => setFormData({ ...formData, date: e.target.value })}
+            onBlur={() => setTouched((p) => ({ ...p, date: true }))}
+            error={fieldErr('date')}
+            className="tabular-nums"
+          />
+        </Field>
 
-        <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-3.5 text-xs overflow-y-auto flex-1">
-          <div>
-            <label htmlFor="expense-date" className="block text-[11px] font-semibold text-neutral-600 dark:text-neutral-400 mb-1">
-              Date <span className="text-red-500">*</span>
-            </label>
-            <input
-              id="expense-date"
-              type="date"
-              value={formData.date}
-              onChange={(e) => setFormData({ ...formData, date: e.target.value })}
-              className="w-full p-2 rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-850 focus:outline-none focus:border-emerald-600 tabular-nums"
-              required
-            />
-            {errors.date && <p className="mt-1 text-red-500 text-[11px]">{errors.date}</p>}
-          </div>
+        <Field label="Description" htmlFor="expense-desc" error={fieldErr('description')}>
+          <Input
+            id="expense-desc"
+            type="text"
+            placeholder="Coffee, metro fare, groceries"
+            value={formData.description}
+            onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+            onBlur={() => setTouched((p) => ({ ...p, description: true }))}
+            error={fieldErr('description')}
+            autoFocus
+          />
+        </Field>
 
-          <div>
-            <label htmlFor="expense-desc" className="block text-[11px] font-semibold text-neutral-600 dark:text-neutral-400 mb-1">
-              Description <span className="text-red-500">*</span>
-            </label>
-            <input
-              id="expense-desc"
-              type="text"
-              placeholder="e.g. Coffee, Bus ticket, Groceries"
-              value={formData.description}
-              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              className="w-full p-2 rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-850 focus:outline-none focus:border-emerald-600"
-              required
-              autoFocus
-            />
-            {errors.description && <p className="mt-1 text-red-500 text-[11px]">{errors.description}</p>}
-          </div>
+        <Field label="Category" htmlFor="expense-category" error={fieldErr('category')}>
+          <SearchableSelect
+            id="expense-category"
+            options={categoryOptions}
+            value={formData.category}
+            onChange={(val) => setFormData({ ...formData, category: val })}
+            error={fieldErr('category')}
+          />
+        </Field>
 
-          <div>
-            <label htmlFor="expense-category" className="block text-[11px] font-semibold text-neutral-600 dark:text-neutral-400 mb-1">
-              Category <span className="text-red-500">*</span>
-            </label>
-            <select
-              id="expense-category"
-              value={formData.category}
-              onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-              className="w-full p-2 rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-850 focus:outline-none focus:border-emerald-600"
+        {/* Amount + collapsible × quantity */}
+        <div className="space-y-2">
+          <div className="flex items-end gap-3">
+            <Field
+              label="Amount"
+              htmlFor="expense-amount"
+              error={fieldErr('unitPrice')}
+              className="flex-1"
             >
-              {EXPENSE_CATEGORIES.map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {cat.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="expense-price" className="block text-[11px] font-semibold text-neutral-600 dark:text-neutral-400 mb-1">
-                Unit Price <span className="text-red-500">*</span>
-              </label>
-              <input
-                id="expense-price"
-                type="number"
-                step="any"
-                min="0.01"
-                placeholder="40"
+              <CurrencyInput
+                id="expense-amount"
+                placeholder="0"
                 value={formData.unitPrice}
                 onChange={(e) => setFormData({ ...formData, unitPrice: e.target.value })}
-                className="w-full p-2 rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-850 focus:outline-none focus:border-emerald-600 tabular-nums"
-                required
+                onBlur={() => setTouched((p) => ({ ...p, unitPrice: true }))}
+                error={fieldErr('unitPrice')}
               />
-              {errors.unitPrice && <p className="mt-1 text-red-500 text-[11px]">{errors.unitPrice}</p>}
-            </div>
+            </Field>
 
-            <div>
-              <label htmlFor="expense-qty" className="block text-[11px] font-semibold text-neutral-600 dark:text-neutral-400 mb-1">
-                Quantity <span className="text-red-500">*</span>
-              </label>
-              <input
-                id="expense-qty"
-                type="number"
-                min="1"
-                step="1"
-                value={formData.quantity}
-                onChange={(e) => setFormData({ ...formData, quantity: e.target.value })}
-                className="w-full p-2 rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-850 focus:outline-none focus:border-emerald-600 tabular-nums"
-                required
-              />
-            </div>
+            {showQuantity ? (
+              <Field label="Quantity" htmlFor="expense-qty" className="w-24">
+                <Input
+                  id="expense-qty"
+                  type="number"
+                  inputMode="numeric"
+                  min="1"
+                  step="1"
+                  value={formData.quantity}
+                  onChange={(e) => setFormData({ ...formData, quantity: e.target.value })}
+                  className="text-right tabular-nums"
+                />
+              </Field>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowQuantity(true)}
+                className="h-10 px-3 rounded-sm text-sub font-medium text-ink-secondary hover:text-ink-primary hover:bg-sunken transition-colors shrink-0"
+              >
+                × quantity
+              </button>
+            )}
           </div>
+        </div>
 
-          <div className="p-2.5 rounded-md bg-neutral-50 dark:bg-neutral-850 border border-neutral-200 dark:border-neutral-750 flex items-center justify-between">
-            <span className="text-neutral-500 font-medium">Total</span>
-            <span className="text-sm font-semibold text-neutral-900 dark:text-white tabular-nums">
+        {/* Computed total as a labeled value line (never styled like an input) */}
+        {showQuantity && (
+          <div className="flex items-baseline justify-between py-2 border-t border-hairline">
+            <span className="text-sub text-ink-secondary">Computed total</span>
+            <span className="text-title text-ink-primary tabular-nums">
               {formatCurrency(computedTotal, currency)}
             </span>
           </div>
+        )}
 
-          <div>
-            <label className="block text-[11px] font-semibold text-neutral-600 dark:text-neutral-400 mb-1">
-              Receipt Attachment (Optional)
-            </label>
-            {formData.attachment ? (
-              <div className="rounded-md border border-neutral-200 dark:border-neutral-750 p-2 bg-neutral-50 dark:bg-neutral-850 flex items-center justify-between">
-                <div className="flex items-center gap-2 overflow-hidden">
-                  <img src={formData.attachment} alt="Receipt preview" className="w-10 h-10 object-cover rounded" />
-                  <span className="text-[11px] text-neutral-500 truncate">Receipt attached</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setFormData({ ...formData, attachment: '' })}
-                  className="p-1 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded"
-                  aria-label="Remove attachment"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            ) : (
-              <div>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="w-full p-2.5 border border-dashed border-neutral-300 dark:border-neutral-700 hover:border-emerald-600 rounded-md text-neutral-500 hover:text-emerald-700 dark:hover:text-emerald-400 flex items-center justify-center gap-2 transition-colors"
-                >
-                  <Camera className="w-4 h-4" />
-                  <span>Attach Receipt Image</span>
-                </button>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleImageUpload}
-                  className="hidden"
-                />
-              </div>
-            )}
-          </div>
+        {/* Receipt dropzone (44px) or thumbnail chip */}
+        <Field label="Receipt">
+          {formData.attachment ? (
+            <div className="h-11 px-3 rounded-sm bg-sunken inline-flex items-center gap-3">
+              <img
+                src={formData.attachment}
+                alt="Receipt thumbnail"
+                className="w-7 h-7 object-cover rounded-sm"
+              />
+              <span className="text-sub text-ink-primary">Receipt attached</span>
+              <button
+                type="button"
+                onClick={() => setFormData({ ...formData, attachment: '' })}
+                aria-label="Remove receipt"
+                className="w-8 h-8 rounded-sm inline-flex items-center justify-center text-ink-secondary hover:text-danger transition-colors"
+              >
+                <X size={16} strokeWidth={1.75} />
+              </button>
+            </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="w-full h-11 px-3 border border-dashed border-inputBorder hover:border-brand rounded-sm text-sub text-ink-secondary hover:text-ink-primary flex items-center justify-center gap-2 transition-colors"
+              >
+                <Upload size={16} strokeWidth={1.75} />
+                <span>Attach receipt · PNG or JPG</span>
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={handleImageUpload}
+                className="hidden"
+              />
+            </>
+          )}
+        </Field>
 
-          <div>
-            <label htmlFor="expense-notes" className="block text-[11px] font-semibold text-neutral-600 dark:text-neutral-400 mb-1">
-              Notes (Optional)
-            </label>
-            <textarea
-              id="expense-notes"
-              rows={2}
-              placeholder="Additional details..."
-              value={formData.notes}
-              onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-              className="w-full p-2 rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-850 focus:outline-none focus:border-emerald-600"
-            />
-          </div>
-
-          <div className="pt-2 flex items-center justify-end gap-2 border-t border-neutral-200 dark:border-neutral-800">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-3.5 py-1.5 font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-md border border-neutral-300 dark:border-neutral-700"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="px-4 py-1.5 font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-md transition-colors"
-            >
-              {editingExpense ? 'Update' : 'Save Expense'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <Field label="Notes" htmlFor="expense-notes">
+          <Textarea
+            id="expense-notes"
+            rows={2}
+            placeholder="Optional details"
+            value={formData.notes}
+            onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+          />
+        </Field>
+      </form>
+    </Modal>
   );
 };

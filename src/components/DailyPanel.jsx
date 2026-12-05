@@ -1,18 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import {
-  formatDateDisplay,
-  getDayOfWeekName,
-  getTodayDateStr,
-} from '../utils/dateHelpers';
+import { formatDateDisplay, getDayOfWeekName, getTodayDateStr } from '../utils/dateHelpers';
 import { formatCurrency } from '../constants/currencies';
 import { getCategoryMeta } from '../constants/categories';
-import {
-  Plus,
-  Trash2,
-  Edit3,
-  Check,
-  X,
-} from 'lucide-react';
+import { Plus, Edit3, Trash2, X, Image as ImageIcon } from 'lucide-react';
+import { Badge, Button, Checkbox, OverflowMenu } from './ui';
+import { MealDot } from './domain/MealDot';
 
 export const DailyPanel = ({
   selectedDate,
@@ -24,6 +16,7 @@ export const DailyPanel = ({
   onEditExpense,
   onDeleteExpense,
   onSaveNotes,
+  onOpenLightbox,
   onClose,
   isModal = false,
 }) => {
@@ -50,293 +43,281 @@ export const DailyPanel = ({
   } = dailyStats || {};
 
   const isToday = selectedDate === getTodayDateStr();
+  const hasAnything = markedItems.length > 0 || expenses.length > 0;
 
-  const handleNotesSubmit = (e) => {
-    e.preventDefault();
-    onSaveNotes(selectedDate, tempNotes);
+  const handleNotesBlurOrSave = () => {
     setIsEditingNotes(false);
+    if (tempNotes !== (dailyStats?.notes || '')) {
+      onSaveNotes(selectedDate, tempNotes);
+    }
   };
 
   return (
-    <div
-      className={`bg-white dark:bg-[#16191E] rounded-lg border border-neutral-200 dark:border-neutral-800 flex flex-col w-full ${
-        isModal ? 'max-w-md max-h-[85vh] shadow-xl' : 'h-full max-h-[calc(100vh-128px)]'
+    <aside
+      aria-label="Selected day details"
+      className={`bg-surface flex flex-col w-full ${
+        isModal
+          ? 'rounded-lg shadow-overlay max-w-md max-h-[85vh] overflow-hidden'
+          : 'rounded-lg lg:rounded-none lg:border-l lg:border-hairline h-[calc(100vh-112px)] max-h-[760px]'
       }`}
     >
       {/* Header */}
-      <div className="p-4 border-b border-neutral-200 dark:border-neutral-800 flex items-center justify-between shrink-0 bg-neutral-50 dark:bg-neutral-850">
-        <div>
+      <div className="px-5 pt-5 pb-4 flex items-start justify-between gap-4 shrink-0">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h2 className="text-sm font-semibold text-neutral-900 dark:text-white leading-none tabular-nums">
+            <h2 className="text-title text-ink-primary tabular-nums">
               {formatDateDisplay(selectedDate, 'short')}
             </h2>
-            {isToday && (
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-1.5 py-0.5 rounded">
-                Today
-              </span>
-            )}
+            {isToday && <Badge variant="neutral">Today</Badge>}
           </div>
-          <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
-            {getDayOfWeekName(selectedDate)}
-          </p>
+          <p className="text-sub text-ink-secondary mt-1">{getDayOfWeekName(selectedDate)}</p>
         </div>
 
         {onClose && (
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded-md text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800"
             aria-label="Close"
+            className="w-8 h-8 rounded-sm inline-flex items-center justify-center text-ink-secondary hover:text-ink-primary hover:bg-sunken transition-colors"
           >
-            <X className="w-4 h-4" />
+            <X size={20} strokeWidth={1.75} />
           </button>
         )}
       </div>
 
-      {/* Body */}
-      <div className="p-4 space-y-5 overflow-y-auto flex-1 text-xs">
-        {/* Meals */}
-        <div>
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">
-              Meals
-            </h3>
-            <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
+      {/* Scrollable Body: two groups (Meals, Miscellaneous) + Notes */}
+      <div className="px-5 pb-4 space-y-6 overflow-y-auto flex-1 min-h-0">
+        {!hasAnything && activeRecurringItems.length === 0 ? (
+          <div className="py-8 text-center space-y-3">
+            <p className="text-sub text-ink-secondary">Nothing logged on this day.</p>
+            <Button variant="secondary" size="sm" onClick={() => onOpenAddExpense(selectedDate)}>
+              Add an expense
+            </Button>
+          </div>
+        ) : null}
+
+        {/* Group 1: Meals */}
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-body font-semibold text-ink-primary">Meals</h3>
+            <span className="text-body text-ink-secondary tabular-nums">
               {formatCurrency(dailyMealTotal, currency)}
             </span>
           </div>
 
           {activeRecurringItems.length === 0 ? (
-            <div className="py-4 text-center text-neutral-400 border border-dashed border-neutral-200 dark:border-neutral-800 rounded-md">
-              No active meal templates.
-            </div>
+            <p className="text-sub text-ink-secondary py-2">No active meal templates.</p>
           ) : (
-            <div className="space-y-1.5">
-              {activeRecurringItems.map((item) => {
+            <div className="space-y-1">
+              {activeRecurringItems.map((item, idx) => {
                 const markedDetail = markedItems.find((m) => m.id === item.id);
                 const isMarked = !!markedDetail;
                 const isPaid = markedDetail?.isPaid;
 
                 return (
-                  <button
+                  <div
                     key={item.id}
-                    type="button"
-                    role="checkbox"
-                    aria-checked={isMarked}
                     onClick={() => onToggleMeal(selectedDate, item.id)}
-                    className={`w-full flex items-center justify-between p-2.5 rounded-md border transition-colors select-none text-left ${
-                      isMarked
-                        ? isPaid
-                          ? 'bg-emerald-50/70 dark:bg-emerald-950/35 border-emerald-300 dark:border-emerald-800'
-                          : 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800'
-                        : 'bg-white dark:bg-neutral-850 border-neutral-200 dark:border-neutral-750 hover:border-neutral-300 dark:hover:border-neutral-600'
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onToggleMeal(selectedDate, item.id);
+                      }
+                    }}
+                    className={`min-h-[44px] px-3 py-2 rounded-sm flex items-center justify-between gap-3 cursor-pointer transition-colors select-none ${
+                      isMarked ? 'bg-brand-tint' : 'hover:bg-sunken'
                     }`}
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div
-                        className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 transition-colors ${
-                          isMarked
-                            ? isPaid
-                              ? 'bg-emerald-700 border-emerald-700 text-white'
-                              : 'bg-amber-500 border-amber-500 text-white'
-                            : 'border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800'
-                        }`}
-                      >
-                        {isMarked && <Check className="w-3 h-3 stroke-[3]" />}
-                      </div>
-                      <span className="text-sm shrink-0">{item.icon || '•'}</span>
-                      <span className="text-xs font-medium text-neutral-900 dark:text-white truncate">
-                        {item.name}
-                      </span>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Checkbox
+                        checked={isMarked}
+                        onChange={() => onToggleMeal(selectedDate, item.id)}
+                        ariaLabel={`Toggle ${item.name} on ${selectedDate}`}
+                      />
+                      <MealDot item={item} indexHint={idx} size={8} />
+                      <span className="text-body text-ink-primary truncate">{item.name}</span>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0 ml-2">
-                      {isMarked && (
-                        <span
-                          className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${
-                            isPaid
-                              ? 'bg-emerald-100/80 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-                              : 'bg-amber-100/80 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800'
-                          }`}
-                        >
-                          {isPaid ? 'Paid' : 'Unpaid'}
-                        </span>
-                      )}
-                      <span className="text-xs font-semibold text-neutral-700 dark:text-neutral-300 tabular-nums">
+                    <div className="flex items-center gap-2 shrink-0">
+                      {isMarked && !isPaid && <Badge variant="warning">Unpaid</Badge>}
+                      {isMarked && isPaid && <Badge variant="success">Paid</Badge>}
+                      <span className="text-body text-ink-primary tabular-nums">
                         {formatCurrency(item.pricePerOccurrence, currency)}
                       </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        <div className="border-t border-neutral-200 dark:border-neutral-800" />
-
-        {/* Miscellaneous Expenses */}
-        <div>
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">
-              Miscellaneous
-            </h3>
-            <div className="flex items-center gap-2.5">
-              <span className="text-xs font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
-                {formatCurrency(dailyMiscTotal, currency)}
-              </span>
-              <button
-                type="button"
-                onClick={() => onOpenAddExpense(selectedDate)}
-                className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline flex items-center gap-0.5"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add</span>
-              </button>
-            </div>
-          </div>
-
-          {expenses.length === 0 ? (
-            <div className="py-4 text-center border border-dashed border-neutral-200 dark:border-neutral-800 rounded-md space-y-1">
-              <p className="text-neutral-400 text-xs">No expenses recorded</p>
-              <button
-                type="button"
-                onClick={() => onOpenAddExpense(selectedDate)}
-                className="text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
-              >
-                Add expense
-              </button>
-            </div>
-          ) : (
-            <div className="divide-y divide-neutral-200 dark:divide-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-md overflow-hidden">
-              {expenses.map((exp) => {
-                const categoryMeta = getCategoryMeta(exp.category);
-                return (
-                  <div
-                    key={exp.id}
-                    className="p-2.5 flex items-center justify-between gap-2 hover:bg-neutral-50 dark:hover:bg-neutral-850 transition-colors"
-                  >
-                    <div className="flex-1 min-w-0">
-                      <div className="text-xs font-medium text-neutral-900 dark:text-white truncate">
-                        {exp.description}
-                      </div>
-                      <div className="text-[11px] text-neutral-500 dark:text-neutral-400 tabular-nums">
-                        {categoryMeta.label}
-                        {exp.quantity > 1 ? ` · ${exp.quantity} × ${formatCurrency(exp.unitPrice, currency)}` : ''}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-xs font-semibold text-neutral-900 dark:text-white tabular-nums mr-1">
-                        {formatCurrency(exp.totalAmount, currency)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onEditExpense(exp)}
-                        className="p-1 text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200 rounded"
-                        title="Edit"
-                        aria-label={`Edit ${exp.description}`}
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteExpense(exp.id)}
-                        className="p-1 text-neutral-400 hover:text-red-600 dark:hover:text-red-400 rounded"
-                        title="Delete"
-                        aria-label={`Delete ${exp.description}`}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
                     </div>
                   </div>
                 );
               })}
             </div>
           )}
-        </div>
+        </section>
 
-        <div className="border-t border-neutral-200 dark:border-neutral-800" />
+        {/* Group 2: Miscellaneous (plain 44px rows, no card boxes) */}
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-body font-semibold text-ink-primary">Miscellaneous</h3>
+            <div className="flex items-center gap-3">
+              <span className="text-body text-ink-secondary tabular-nums">
+                {formatCurrency(dailyMiscTotal, currency)}
+              </span>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => onOpenAddExpense(selectedDate)}
+                className="text-brand px-2"
+              >
+                <Plus size={16} strokeWidth={1.75} />
+                <span>Add</span>
+              </Button>
+            </div>
+          </div>
 
-        {/* Day Notes */}
-        <div>
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">
-              Notes
-            </h3>
-            {!isEditingNotes && dailyStats?.notes && (
+          {expenses.length === 0 ? (
+            <div className="py-3 flex items-center justify-between text-sub text-ink-secondary">
+              <span>Nothing logged on this day.</span>
               <button
                 type="button"
-                onClick={() => {
-                  setTempNotes(dailyStats.notes);
-                  setIsEditingNotes(true);
-                }}
-                className="text-[11px] text-emerald-700 dark:text-emerald-400 hover:underline font-medium"
+                onClick={() => onOpenAddExpense(selectedDate)}
+                className="text-sub font-medium text-brand hover:underline"
               >
-                Edit
+                Add an expense →
+              </button>
+            </div>
+          ) : (
+            <div className="divide-y divide-hairline">
+              {expenses.map((exp) => {
+                const categoryMeta = getCategoryMeta(exp.category);
+                const menuItems = [
+                  {
+                    id: 'edit',
+                    label: 'Edit expense',
+                    icon: Edit3,
+                    onClick: () => onEditExpense(exp),
+                  },
+                  ...(exp.attachment && onOpenLightbox
+                    ? [
+                        {
+                          id: 'receipt',
+                          label: 'View receipt',
+                          icon: ImageIcon,
+                          onClick: () => onOpenLightbox(exp.attachment),
+                        },
+                      ]
+                    : []),
+                  {
+                    id: 'delete',
+                    label: 'Delete',
+                    icon: Trash2,
+                    danger: true,
+                    onClick: () => onDeleteExpense(exp.id),
+                  },
+                ];
+
+                return (
+                  <div
+                    key={exp.id}
+                    className="min-h-[44px] py-2 flex items-center justify-between gap-2 group"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="text-body text-ink-primary truncate">{exp.description}</div>
+                      <div className="text-label text-ink-secondary flex items-center gap-2 tabular-nums">
+                        <span
+                          className="w-[6px] h-[6px] rounded-full shrink-0"
+                          style={{ backgroundColor: categoryMeta.dotColor }}
+                        />
+                        <span className="truncate">{categoryMeta.label}</span>
+                        {exp.quantity > 1 && (
+                          <span>
+                            · {exp.quantity} × {formatCurrency(exp.unitPrice, currency)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <span className="text-body font-medium text-ink-primary tabular-nums mr-1">
+                        {formatCurrency(exp.totalAmount, currency)}
+                      </span>
+                      <OverflowMenu
+                        ariaLabel={`Actions for ${exp.description}`}
+                        items={menuItems}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Notes — single 2-line textarea, --bg-sunken, no border, hover edit */}
+        <section className="space-y-2">
+          <div className="flex items-center justify-between group">
+            <h3 className="text-label text-ink-secondary">Notes</h3>
+            {!isEditingNotes && (
+              <button
+                type="button"
+                onClick={() => setIsEditingNotes(true)}
+                className="text-label text-brand opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity hover:underline"
+              >
+                {dailyStats?.notes ? 'Edit' : 'Add'}
               </button>
             )}
           </div>
 
           {isEditingNotes ? (
-            <form onSubmit={handleNotesSubmit} className="space-y-2">
-              <textarea
-                value={tempNotes}
-                onChange={(e) => setTempNotes(e.target.value)}
-                placeholder="Add note for this date..."
-                rows={2}
-                className="w-full text-xs p-2.5 rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-850 focus:outline-none focus:border-emerald-600"
-              />
-              <div className="flex justify-end gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setIsEditingNotes(false)}
-                  className="px-2.5 py-1 text-xs text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-md border border-neutral-200 dark:border-neutral-700"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-3 py-1 text-xs font-semibold bg-emerald-700 text-white rounded-md hover:bg-emerald-800"
-                >
-                  Save
-                </button>
-              </div>
-            </form>
-          ) : dailyStats?.notes ? (
-            <p className="text-xs text-neutral-600 dark:text-neutral-300 p-2.5 rounded-md bg-neutral-50 dark:bg-neutral-850 border border-neutral-200 dark:border-neutral-800">
-              {dailyStats.notes}
-            </p>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                setTempNotes('');
-                setIsEditingNotes(true);
+            <textarea
+              value={tempNotes}
+              onChange={(e) => setTempNotes(e.target.value)}
+              onBlur={handleNotesBlurOrSave}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                  e.preventDefault();
+                  handleNotesBlurOrSave();
+                }
               }}
-              className="text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300"
+              placeholder="Add note for this date..."
+              rows={2}
+              autoFocus
+              className="w-full p-3 rounded-sm bg-sunken text-sub text-ink-primary placeholder:text-ink-tertiary resize-none focus:outline-none"
+            />
+          ) : (
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => setIsEditingNotes(true)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setIsEditingNotes(true);
+                }
+              }}
+              className="w-full min-h-[56px] p-3 rounded-sm bg-sunken text-sub cursor-text transition-colors hover:brightness-98"
             >
-              + Add note
-            </button>
+              {dailyStats?.notes ? (
+                <p className="text-ink-primary whitespace-pre-wrap">{dailyStats.notes}</p>
+              ) : (
+                <p className="text-ink-tertiary">Add note for this date...</p>
+              )}
+            </div>
           )}
-        </div>
+        </section>
       </div>
 
-      {/* Footer */}
-      <div className="p-4 border-t border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-850 shrink-0">
-        <div className="flex items-center justify-between text-[11px] text-neutral-500 dark:text-neutral-400 mb-1 tabular-nums">
-          <span>Meals {formatCurrency(dailyMealTotal, currency)}</span>
-          <span>Misc {formatCurrency(dailyMiscTotal, currency)}</span>
+      {/* Pinned Footer: always visible without scrolling */}
+      <div className="px-5 py-4 border-t border-hairline shrink-0 space-y-1">
+        <div className="text-label text-ink-secondary tabular-nums">
+          Meals {formatCurrency(dailyMealTotal, currency)} · Misc {formatCurrency(dailyMiscTotal, currency)}
         </div>
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold uppercase tracking-wider text-neutral-600 dark:text-neutral-300">
-            Daily Total
-          </span>
-          <span className="text-xl font-semibold text-neutral-900 dark:text-white tabular-nums">
+        <div className="flex items-baseline justify-between">
+          <span className="text-sub font-medium text-ink-secondary">Daily total</span>
+          <span className="text-title font-semibold text-ink-primary tabular-nums">
             {formatCurrency(dailyOverallTotal, currency)}
           </span>
         </div>
       </div>
-    </div>
+    </aside>
   );
 };

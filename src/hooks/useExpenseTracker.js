@@ -261,7 +261,7 @@ export const useExpenseTracker = (addToast) => {
       startDate: itemData.startDate || getTodayDateStr(),
       endDate: itemData.endDate || null,
       isActive: itemData.isActive !== false,
-      icon: itemData.icon || '🍽️',
+      icon: itemData.icon || '',
       description: itemData.description?.trim() || '',
       priceHistory: [
         { effectiveFrom: itemData.startDate || getTodayDateStr(), price: Number(itemData.pricePerOccurrence) }
@@ -348,32 +348,31 @@ export const useExpenseTracker = (addToast) => {
   }, [addToast]);
 
   const deleteRecurringItem = useCallback((itemId) => {
-    let deletedName = '';
-    setRecurringItems(prev => {
-      const target = prev.find(i => i.id === itemId);
-      deletedName = target ? target.name : 'Item';
-      return prev.filter(i => i.id !== itemId);
+    const target = recurringItems.find((i) => i.id === itemId);
+    const deletedName = target ? target.name : 'Item';
+    setRecurringItems((prev) => prev.filter((i) => i.id !== itemId));
+
+    setMealTracker((prev) => {
+      return prev
+        .map((entry) => {
+          if (!entry.mealsMarked || !(itemId in entry.mealsMarked)) return entry;
+          const updatedMarks = { ...entry.mealsMarked };
+          delete updatedMarks[itemId];
+          return {
+            ...entry,
+            mealsMarked: updatedMarks,
+            updatedAt: new Date().toISOString(),
+          };
+        })
+        .filter((entry) => Object.values(entry.mealsMarked).some(Boolean) || !!entry.notes);
     });
 
-    setMealTracker(prev => {
-      return prev.map(entry => {
-        if (!entry.mealsMarked || !(itemId in entry.mealsMarked)) return entry;
-        const updatedMarks = { ...entry.mealsMarked };
-        delete updatedMarks[itemId];
-        return {
-          ...entry,
-          mealsMarked: updatedMarks,
-          updatedAt: new Date().toISOString(),
-        };
-      }).filter(entry => Object.values(entry.mealsMarked).some(Boolean) || !!entry.notes);
-    });
-
-    dbDeleteRecurringItem(itemId).catch(err => {
+    dbDeleteRecurringItem(itemId).catch((err) => {
       console.error('Failed to delete recurring item in DB:', err);
     });
 
     if (addToast) addToast(`"${deletedName}" deleted`, 'info');
-  }, [addToast]);
+  }, [recurringItems, addToast]);
 
   // Expenses CRUD -> Persisted to SQLite DB
   const addExpense = useCallback((expenseData) => {
@@ -438,22 +437,35 @@ export const useExpenseTracker = (addToast) => {
   }, [addToast]);
 
   const deleteExpense = useCallback((expenseId) => {
-    setExpenses(prev => prev.filter(exp => exp.id !== expenseId));
-    dbDeleteExpense(expenseId).catch(err => {
+    const removedExpense = expenses.find((exp) => exp.id === expenseId) || null;
+    setExpenses((prev) => prev.filter((exp) => exp.id !== expenseId));
+    dbDeleteExpense(expenseId).catch((err) => {
       console.error('Failed to delete expense in DB:', err);
     });
-    if (addToast) addToast('Expense deleted', 'info');
-  }, [addToast]);
+    if (addToast) {
+      addToast('Expense deleted', 'info', {
+        duration: 6000,
+        actionLabel: removedExpense ? 'Undo' : null,
+        onAction: removedExpense
+          ? () => {
+              setExpenses((prev) => [removedExpense, ...prev]);
+              dbSaveExpense(removedExpense).catch((err) => {
+                console.error('Failed to restore expense in DB:', err);
+              });
+            }
+          : null,
+      });
+    }
+  }, [expenses, addToast]);
 
   // Settings & Data Management
   const updateSettings = useCallback((newSettings) => {
     const merged = { ...settings, ...newSettings };
     setSettings(merged);
-    dbSaveSettings(merged).catch(err => {
+    dbSaveSettings(merged).catch((err) => {
       console.error('Failed to save settings in DB:', err);
     });
-    if (addToast) addToast('Preferences saved', 'success');
-  }, [settings, addToast]);
+  }, [settings]);
 
   const exportData = useCallback(() => {
     exportDataAsJSON(recurringItems, mealTracker, expenses, settings);
@@ -506,12 +518,27 @@ export const useExpenseTracker = (addToast) => {
 
   const deleteMultipleExpenses = useCallback((expenseIds = []) => {
     if (expenseIds.length === 0) return;
+    const removedExpenses = expenses.filter((exp) => expenseIds.includes(exp.id));
     setExpenses((prev) => prev.filter((exp) => !expenseIds.includes(exp.id)));
     for (const id of expenseIds) {
       dbDeleteExpense(id).catch((err) => console.error('Failed to delete expense:', err));
     }
-    if (addToast) addToast(`Deleted ${expenseIds.length} expenses`, 'info');
-  }, [addToast]);
+    if (addToast) {
+      addToast(`Deleted ${expenseIds.length} ${expenseIds.length === 1 ? 'expense' : 'expenses'}`, 'info', {
+        duration: 6000,
+        actionLabel: removedExpenses.length > 0 ? 'Undo' : null,
+        onAction:
+          removedExpenses.length > 0
+            ? () => {
+                setExpenses((prev) => [...removedExpenses, ...prev]);
+                for (const exp of removedExpenses) {
+                  dbSaveExpense(exp).catch((err) => console.error('Failed to restore expense:', err));
+                }
+              }
+            : null,
+      });
+    }
+  }, [expenses, addToast]);
 
   const batchUpdateCategory = useCallback((expenseIds = [], newCategory) => {
     if (expenseIds.length === 0 || !newCategory) return;

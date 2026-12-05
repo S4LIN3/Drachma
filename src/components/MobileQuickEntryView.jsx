@@ -6,23 +6,36 @@ import {
 } from '../utils/dateHelpers';
 import { formatCurrency } from '../constants/currencies';
 import { EXPENSE_CATEGORIES, getCategoryMeta } from '../constants/categories';
+import { useAuth } from '../context/AuthContext';
 import {
-  Check,
   Plus,
   Trash2,
   ChevronLeft,
   ChevronRight,
-  RotateCcw,
   LayoutDashboard,
   Moon,
   Sun,
+  User,
+  LogOut,
+  Settings,
 } from 'lucide-react';
+import {
+  Button,
+  Badge,
+  Checkbox,
+  Field,
+  Input,
+  CurrencyInput,
+  Select,
+  OverflowMenu,
+} from './ui';
+import { MealDot } from './domain/MealDot';
 
 const QUICK_PRESETS = [
-  { label: 'Tea / Coffee', category: 'food', amount: '20' },
-  { label: 'Snacks', category: 'food', amount: '40' },
-  { label: 'Auto / Bus', category: 'transportation', amount: '50' },
-  { label: 'Groceries', category: 'shopping', amount: '150' },
+  { label: 'Tea / Coffee', category: 'food', amount: 20 },
+  { label: 'Snacks', category: 'food', amount: 40 },
+  { label: 'Auto / Bus', category: 'transportation', amount: 50 },
+  { label: 'Groceries', category: 'shopping', amount: 150 },
 ];
 
 export const MobileQuickEntryView = ({
@@ -35,16 +48,17 @@ export const MobileQuickEntryView = ({
   onAddExpense,
   onDeleteExpense,
   onSwitchToDashboard,
+  onOpenSettings,
+  onOpenProfile,
   theme,
   onToggleTheme,
 }) => {
+  const { user, logout } = useAuth();
   const isToday = selectedDate === getTodayDateStr();
 
   const [desc, setDesc] = useState('');
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState('food');
-
-  const currencySymbol = formatCurrency(0, currency).replace(/[\d.,\s]/g, '') || '₹';
 
   const {
     dailyMealTotal = 0,
@@ -54,7 +68,7 @@ export const MobileQuickEntryView = ({
     expenses = [],
   } = dailyStats || {};
 
-  const markedItemIds = new Set(markedItems.map((m) => m.id));
+  const markedItemMap = new Map(markedItems.map((m) => [m.id, m]));
 
   const activeRecurringItems = recurringItems.filter((item) => {
     if (item.isActive === false) return false;
@@ -78,6 +92,17 @@ export const MobileQuickEntryView = ({
     onSelectDate(getTodayDateStr());
   };
 
+  const handleQuickPresetTap = (preset) => {
+    onAddExpense({
+      date: selectedDate,
+      description: preset.label,
+      category: preset.category,
+      unitPrice: preset.amount,
+      quantity: 1,
+      totalAmount: preset.amount,
+    });
+  };
+
   const handleQuickAdd = (e) => {
     e.preventDefault();
     const numAmount = parseFloat(amount);
@@ -96,280 +121,308 @@ export const MobileQuickEntryView = ({
     setAmount('');
   };
 
-  const applyPreset = (preset) => {
-    setDesc(preset.label);
-    setCategory(preset.category);
-    setAmount(preset.amount);
-  };
+  const canSubmit = desc.trim().length > 0 && parseFloat(amount) > 0;
 
   return (
-    <div className="min-h-screen bg-[#F8F8F9] dark:bg-[#0E1013] text-neutral-900 dark:text-neutral-100 flex flex-col max-w-lg mx-auto pb-8">
-      {/* Header */}
-      <header className="sticky top-0 z-30 bg-white dark:bg-[#16191E] border-b border-neutral-200 dark:border-neutral-800 px-4 py-3 flex items-center justify-between">
+    <div className="min-h-screen bg-page text-ink-primary flex flex-col max-w-lg mx-auto">
+      {/* Header: brand mark + wordmark left, 44px avatar overflow menu right */}
+      <header className="sticky top-0 z-30 h-16 bg-surface border-b border-hairline px-4 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-md bg-emerald-700 text-white flex items-center justify-center font-semibold text-xs">
+          <div className="w-8 h-8 rounded-sm bg-brand-btn text-white flex items-center justify-center font-semibold text-body select-none">
             ₹
           </div>
-          <h1 className="text-sm font-semibold">Drachma</h1>
+          <h1 className="text-body font-semibold text-ink-primary">Drachma</h1>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={onSwitchToDashboard}
-            className="flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-neutral-200 dark:border-neutral-750 bg-neutral-50 dark:bg-neutral-850 text-xs font-medium text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-            title="Switch to full dashboard"
-          >
-            <LayoutDashboard className="w-3.5 h-3.5" />
-            <span>Dashboard</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            className="p-1.5 rounded-md border border-neutral-200 dark:border-neutral-750 text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-            aria-label="Toggle Theme"
-          >
-            {theme === 'dark' ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5" />}
-          </button>
-        </div>
+        <OverflowMenu
+          mobile
+          ariaLabel="Account and navigation"
+          triggerContent={
+            <span className="w-8 h-8 rounded-full bg-brand-tint text-brand flex items-center justify-center font-semibold text-sub select-none">
+              {user?.name?.[0]?.toUpperCase() || user?.email?.[0]?.toUpperCase() || 'U'}
+            </span>
+          }
+          items={[
+            {
+              id: 'dashboard',
+              label: 'Dashboard view',
+              icon: LayoutDashboard,
+              onClick: onSwitchToDashboard,
+            },
+            {
+              id: 'theme',
+              label: theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode',
+              icon: theme === 'dark' ? Sun : Moon,
+              onClick: onToggleTheme,
+            },
+            ...(onOpenSettings
+              ? [{ id: 'settings', label: 'Settings', icon: Settings, onClick: onOpenSettings }]
+              : []),
+            ...(onOpenProfile
+              ? [{ id: 'account', label: 'Account', icon: User, onClick: onOpenProfile }]
+              : []),
+            { type: 'divider' },
+            { id: 'logout', label: 'Sign out', icon: LogOut, danger: true, onClick: logout },
+          ]}
+        />
       </header>
 
-      {/* Date Navigation */}
-      <div className="px-4 py-2.5 bg-white dark:bg-[#16191E] border-b border-neutral-200 dark:border-neutral-800 flex items-center justify-between">
+      {/* Date row: 44px chevrons at edges, centered date, Today beneath */}
+      <div className="bg-surface border-b border-hairline px-4 py-2 flex items-center justify-between">
         <button
           type="button"
           onClick={handlePrevDay}
-          className="p-1.5 rounded-md text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-          aria-label="Previous Day"
+          aria-label="Previous day"
+          className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-sm inline-flex items-center justify-center text-ink-secondary hover:text-ink-primary hover:bg-sunken transition-colors"
         >
-          <ChevronLeft className="w-4 h-4" />
+          <ChevronLeft size={20} strokeWidth={1.75} />
         </button>
 
-        <div className="flex flex-col items-center">
-          <div className="flex items-center gap-1.5">
-            <span className="text-sm font-semibold text-neutral-900 dark:text-white tabular-nums">
-              {formatDateDisplay(selectedDate, 'short')}
-            </span>
-            {isToday && (
-              <span className="text-[10px] font-semibold uppercase tracking-wider bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 px-1.5 py-0.5 rounded">
-                Today
-              </span>
+        <div className="flex flex-col items-center justify-center text-center">
+          <span className="text-body font-semibold text-ink-primary tabular-nums">
+            {formatDateDisplay(selectedDate, 'short')}
+          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-label text-ink-secondary">{getDayOfWeekName(selectedDate)}</span>
+            {isToday ? (
+              <span className="text-label text-brand font-medium">Today</span>
+            ) : (
+              <button
+                type="button"
+                onClick={handleToday}
+                className="min-h-[44px] sm:min-h-0 inline-flex items-center px-2 text-label text-brand font-medium hover:underline"
+              >
+                Jump to today
+              </button>
             )}
           </div>
-          <span className="text-[11px] text-neutral-500">{getDayOfWeekName(selectedDate)}</span>
         </div>
 
-        <div className="flex items-center gap-1">
-          {!isToday && (
-            <button
-              type="button"
-              onClick={handleToday}
-              className="p-1.5 rounded-md text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50"
-              title="Jump to Today"
-              aria-label="Jump to Today"
-            >
-              <RotateCcw className="w-4 h-4" />
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={handleNextDay}
-            className="p-1.5 rounded-md text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-            aria-label="Next Day"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={handleNextDay}
+          aria-label="Next day"
+          className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-sm inline-flex items-center justify-center text-ink-secondary hover:text-ink-primary hover:bg-sunken transition-colors"
+        >
+          <ChevronRight size={20} strokeWidth={1.75} />
+        </button>
       </div>
 
-      {/* Daily Total Summary */}
-      <div className="p-4">
-        <div className="bg-white dark:bg-[#16191E] p-4 rounded-lg border border-neutral-200 dark:border-neutral-800 flex items-center justify-between">
+      {/* Main Content */}
+      <main className="flex-1 px-4 py-6 space-y-6">
+        {/* Day Total Card — --bg-surface, no border */}
+        <section className="bg-surface rounded-lg p-5 flex items-center justify-between gap-4">
           <div>
-            <span className="text-[11px] font-medium text-neutral-500 uppercase tracking-wider">
-              {isToday ? "Today's Total" : 'Daily Total'}
+            <span className="text-sub text-ink-secondary block">
+              {isToday ? "Today's total" : 'Day total'}
             </span>
-            <div className="text-2xl font-semibold tracking-tight text-neutral-900 dark:text-white mt-0.5 tabular-nums">
+            <div className="text-hero text-ink-primary tabular-nums mt-1">
               {formatCurrency(dailyOverallTotal, currency)}
             </div>
           </div>
-          <div className="text-right text-xs text-neutral-500 dark:text-neutral-400 space-y-0.5 tabular-nums">
-            <div>Meals: {formatCurrency(dailyMealTotal, currency)}</div>
-            <div>Misc: {formatCurrency(dailyMiscTotal, currency)}</div>
+
+          <div className="text-right text-label text-ink-secondary space-y-1 tabular-nums">
+            <div>Meals {formatCurrency(dailyMealTotal, currency)}</div>
+            <div>Misc {formatCurrency(dailyMiscTotal, currency)}</div>
           </div>
-        </div>
-      </div>
+        </section>
 
-      {/* Meals Checklist */}
-      <div className="px-4 space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
-            Meals
-          </span>
-          <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
-            {formatCurrency(dailyMealTotal, currency)}
-          </span>
-        </div>
+        {/* Meals: 56px full-row tap targets, checked = --brand-tint (matches desktop!) */}
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sub font-medium text-ink-primary">Meals</h2>
+            <span className="text-sub font-medium text-ink-primary tabular-nums">
+              {formatCurrency(dailyMealTotal, currency)}
+            </span>
+          </div>
 
-        <div className="grid grid-cols-1 gap-1.5">
-          {activeRecurringItems.map((item) => {
-            const isMarked = markedItemIds.has(item.id);
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="checkbox"
-                aria-checked={isMarked}
-                onClick={() => onToggleMeal(selectedDate, item.id)}
-                className={`w-full p-3 rounded-lg border flex items-center justify-between transition-colors ${
-                  isMarked
-                    ? 'bg-emerald-50/70 dark:bg-emerald-950/35 border-emerald-300 dark:border-emerald-800'
-                    : 'bg-white dark:bg-[#16191E] border-neutral-200 dark:border-neutral-800'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <div
-                    className={`w-4 h-4 rounded flex items-center justify-center border transition-colors ${
-                      isMarked
-                        ? 'bg-emerald-700 border-emerald-700 text-white'
-                        : 'border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800'
+          <div className="bg-surface rounded-lg divide-y divide-hairline overflow-hidden">
+            {activeRecurringItems.length === 0 ? (
+              <p className="p-4 text-sub text-ink-secondary">No active meal templates.</p>
+            ) : (
+              activeRecurringItems.map((item, idx) => {
+                const detail = markedItemMap.get(item.id);
+                const isMarked = !!detail;
+                const isPaid = detail?.isPaid;
+
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={isMarked}
+                    onClick={() => onToggleMeal(selectedDate, item.id)}
+                    className={`w-full min-h-[56px] px-4 py-3 flex items-center justify-between gap-3 text-left transition-colors ${
+                      isMarked ? 'bg-brand-tint' : 'bg-surface hover:bg-sunken'
                     }`}
                   >
-                    {isMarked && <Check className="w-3 h-3 stroke-[3]" />}
-                  </div>
-                  <span className="text-base">{item.icon || '•'}</span>
-                  <span className="text-sm font-medium text-neutral-900 dark:text-white">
-                    {item.name}
-                  </span>
-                </div>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span
+                        aria-hidden="true"
+                        className={`w-[22px] h-[22px] rounded-sm flex items-center justify-center border shrink-0 transition-colors ${
+                          isMarked
+                            ? 'bg-brand-btn border-brand-btn text-white'
+                            : 'bg-surface border-inputBorder'
+                        }`}
+                      >
+                        {isMarked && (
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                            <polyline points="20 6 9 17 4 12" />
+                          </svg>
+                        )}
+                      </span>
+                      <MealDot item={item} indexHint={idx} size={8} />
+                      <span className="text-[15px] leading-5 font-medium text-ink-primary truncate">
+                        {item.name}
+                      </span>
+                    </div>
 
-                <span className="text-xs font-semibold text-neutral-700 dark:text-neutral-300 tabular-nums">
-                  {formatCurrency(item.pricePerOccurrence, currency)}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Quick Expense Form */}
-      <div className="p-4 mt-1">
-        <div className="bg-white dark:bg-[#16191E] p-4 rounded-lg border border-neutral-200 dark:border-neutral-800 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
-              Add Expense
-            </span>
-            <span className="text-xs font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
-              {formatCurrency(dailyMiscTotal, currency)}
-            </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {isMarked && !isPaid && <Badge variant="warning">Unpaid</Badge>}
+                      {isMarked && isPaid && <Badge variant="success">Paid</Badge>}
+                      <span className="text-body text-ink-primary tabular-nums">
+                        {formatCurrency(item.pricePerOccurrence, currency)}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })
+            )}
           </div>
+        </section>
 
-          <div className="flex flex-wrap gap-1.5">
+        {/* Quick add: 2-column grid of 44px chips, tapping adds immediately with Undo toast */}
+        <section className="space-y-3">
+          <h2 className="text-sub font-medium text-ink-primary">Quick add</h2>
+          <div className="grid grid-cols-2 gap-2">
             {QUICK_PRESETS.map((preset) => (
               <button
                 key={preset.label}
                 type="button"
-                onClick={() => applyPreset(preset)}
-                className="text-[11px] font-medium px-2 py-1 rounded border border-neutral-200 dark:border-neutral-750 bg-neutral-50 dark:bg-neutral-850 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300 transition-colors tabular-nums"
+                onClick={() => handleQuickPresetTap(preset)}
+                className="min-h-[44px] px-3 rounded-sm bg-surface border border-inputBorder hover:bg-sunken active:bg-hairline flex items-center justify-between gap-2 text-sub text-ink-primary transition-colors"
               >
-                {preset.label} ({currencySymbol}
-                {preset.amount})
+                <span className="truncate font-medium">{preset.label}</span>
+                <span className="text-ink-secondary tabular-nums shrink-0">
+                  {formatCurrency(preset.amount, currency)}
+                </span>
               </button>
             ))}
           </div>
+        </section>
 
-          <form onSubmit={handleQuickAdd} className="space-y-2">
-            <div className="grid grid-cols-5 gap-2">
-              <input
+        {/* New expense form: one field per row, full width, 44px */}
+        <section className="bg-surface rounded-lg p-4 space-y-4">
+          <h2 className="text-body font-semibold text-ink-primary">New expense</h2>
+          <form onSubmit={handleQuickAdd} className="space-y-4" noValidate>
+            <Field label="Description" htmlFor="mobile-exp-desc">
+              <Input
+                id="mobile-exp-desc"
+                mobile
                 type="text"
-                aria-label="Expense description"
-                placeholder="Description"
+                placeholder="Coffee, bus fare"
                 value={desc}
                 onChange={(e) => setDesc(e.target.value)}
-                className="col-span-3 px-2.5 py-2 text-xs rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-850 focus:outline-none focus:border-emerald-600"
                 required
               />
-              <div className="col-span-2 relative">
-                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-neutral-400 font-medium">
-                  {currencySymbol}
-                </span>
-                <input
-                  type="number"
-                  aria-label="Amount"
-                  step="any"
-                  min="1"
-                  placeholder="Amount"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  className="w-full pl-6 pr-2.5 py-2 text-xs rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-850 focus:outline-none focus:border-emerald-600 font-semibold tabular-nums"
-                  required
-                />
-              </div>
-            </div>
+            </Field>
 
-            <div className="flex items-center gap-2">
-              <select
-                aria-label="Category"
+            <Field label="Amount" htmlFor="mobile-exp-amt">
+              <CurrencyInput
+                id="mobile-exp-amt"
+                mobile
+                placeholder="0"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                required
+              />
+            </Field>
+
+            <Field label="Category" htmlFor="mobile-exp-cat">
+              <Select
+                id="mobile-exp-cat"
+                mobile
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="flex-1 p-2 text-xs rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-850 text-neutral-700 dark:text-neutral-200"
               >
                 {EXPENSE_CATEGORIES.map((cat) => (
                   <option key={cat.id} value={cat.id}>
                     {cat.label}
                   </option>
                 ))}
-              </select>
+              </Select>
+            </Field>
 
-              <button
-                type="submit"
-                className="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold rounded-md flex items-center gap-1 transition-colors shrink-0"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add</span>
-              </button>
-            </div>
+            <Button
+              type="submit"
+              variant="primary"
+              size="mobile"
+              disabled={!canSubmit}
+              className="w-full"
+            >
+              <Plus size={16} strokeWidth={1.75} />
+              <span>Add expense</span>
+            </Button>
           </form>
-        </div>
-      </div>
+        </section>
 
-      {/* Day's Expenses */}
-      {expenses.length > 0 && (
-        <div className="px-4 space-y-2">
-          <h3 className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
-            Recorded ({expenses.length})
-          </h3>
-          <div className="bg-white dark:bg-[#16191E] rounded-lg border border-neutral-200 dark:border-neutral-800 divide-y divide-neutral-200 dark:divide-neutral-800 overflow-hidden">
-            {expenses.map((exp) => (
-              <div key={exp.id} className="p-3 flex items-center justify-between gap-2 text-xs">
-                <div className="flex-1 min-w-0">
-                  <span className="font-medium text-neutral-900 dark:text-white block truncate">
-                    {exp.description}
-                  </span>
-                  <span className="text-[11px] text-neutral-500">
-                    {getCategoryMeta(exp.category).label}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2.5">
-                  <span className="font-semibold text-neutral-900 dark:text-white tabular-nums">
-                    {formatCurrency(exp.totalAmount, currency)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onDeleteExpense(exp.id)}
-                    className="p-1 text-neutral-400 hover:text-red-600 rounded"
-                    aria-label={`Delete ${exp.description}`}
+        {/* Recorded expenses: 56px rows with overflow menu at 44px target */}
+        {expenses.length > 0 && (
+          <section className="space-y-3">
+            <h2 className="text-sub font-medium text-ink-primary tabular-nums">
+              Recorded ({expenses.length})
+            </h2>
+            <div className="bg-surface rounded-lg divide-y divide-hairline overflow-hidden">
+              {expenses.map((exp) => {
+                const meta = getCategoryMeta(exp.category);
+                return (
+                  <div
+                    key={exp.id}
+                    className="min-h-[56px] px-4 py-3 flex items-center justify-between gap-3"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+                    <div className="min-w-0 flex-1">
+                      <div className="text-body text-ink-primary truncate">
+                        {exp.description}
+                      </div>
+                      <div className="text-label text-ink-secondary">{meta.label}</div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <span className="text-body font-medium text-ink-primary tabular-nums">
+                        {formatCurrency(exp.totalAmount, currency)}
+                      </span>
+                      <OverflowMenu
+                        mobile
+                        ariaLabel={`Actions for ${exp.description}`}
+                        items={[
+                          {
+                            id: 'delete',
+                            label: 'Delete',
+                            icon: Trash2,
+                            danger: true,
+                            onClick: () => onDeleteExpense(exp.id),
+                          },
+                        ]}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+      </main>
+
+      {/* Sticky bottom total above safe-area-inset */}
+      <footer
+        className="sticky bottom-0 z-20 bg-surface border-t border-hairline px-4 py-3 flex items-center justify-between"
+        style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}
+      >
+        <span className="text-sub text-ink-secondary">Day total</span>
+        <span className="text-title text-ink-primary tabular-nums">
+          {formatCurrency(dailyOverallTotal, currency)}
+        </span>
+      </footer>
     </div>
   );
 };
