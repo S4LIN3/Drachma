@@ -16,6 +16,7 @@ import {
   User,
   LogOut,
   CalendarRange,
+  Landmark,
 } from 'lucide-react';
 import { formatMonthTitle } from '../utils/dateHelpers';
 import { useAuth } from '../context/AuthContext';
@@ -30,6 +31,7 @@ export const Header = ({
   onOpenAddExpense,
   onOpenRecurringPanel,
   onOpenMarkAsPaid,
+  onOpenEmiModal,
   onOpenSettings,
   activeView,
   setActiveView,
@@ -51,6 +53,9 @@ export const Header = ({
   const overflowItems = [
     ...(onOpenMarkAsPaid
       ? [{ id: 'settle', label: 'Settle meal bills', icon: Receipt, onClick: () => onOpenMarkAsPaid() }]
+      : []),
+    ...(onOpenEmiModal
+      ? [{ id: 'emi', label: 'EMI payments', icon: Landmark, onClick: () => onOpenEmiModal() }]
       : []),
     { id: 'templates', label: 'Meal templates', icon: UtensilsCrossed, onClick: onOpenRecurringPanel },
     ...(onOpenYearlyReport

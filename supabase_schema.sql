@@ -99,6 +99,35 @@ CREATE TABLE IF NOT EXISTS payments (
   user_id TEXT
 );
 
+-- 8. EMI Plans Table
+CREATE TABLE IF NOT EXISTS emi_plans (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  monthly_amount DOUBLE PRECISION NOT NULL,
+  total_months INTEGER NOT NULL DEFAULT 24,
+  start_month TEXT NOT NULL,
+  sync_to_expenses INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT,
+  updated_at TEXT,
+  user_id TEXT
+);
+
+-- 9. EMI Payments Table
+CREATE TABLE IF NOT EXISTS emi_payments (
+  id TEXT PRIMARY KEY,
+  emi_plan_id TEXT NOT NULL,
+  installment_number INTEGER NOT NULL,
+  due_month TEXT NOT NULL,
+  amount DOUBLE PRECISION NOT NULL,
+  paid_date TEXT NOT NULL,
+  expense_id TEXT DEFAULT '',
+  notes TEXT DEFAULT '',
+  created_at TEXT,
+  updated_at TEXT,
+  user_id TEXT,
+  CONSTRAINT uq_emi_payment_plan_inst_user UNIQUE (emi_plan_id, installment_number, user_id)
+);
+
 -- ============================================================================
 -- Performance Indexes
 -- ============================================================================
@@ -121,6 +150,10 @@ CREATE INDEX IF NOT EXISTS idx_payments_recurring ON payments(recurring_item_id)
 CREATE INDEX IF NOT EXISTS idx_payments_date ON payments(payment_date);
 CREATE INDEX IF NOT EXISTS idx_payments_user ON payments(user_id);
 
+CREATE INDEX IF NOT EXISTS idx_emi_plans_user ON emi_plans(user_id);
+CREATE INDEX IF NOT EXISTS idx_emi_payments_plan ON emi_payments(emi_plan_id);
+CREATE INDEX IF NOT EXISTS idx_emi_payments_user ON emi_payments(user_id);
+
 CREATE INDEX IF NOT EXISTS idx_settings_user ON settings(user_id);
 CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 
@@ -136,6 +169,8 @@ ALTER TABLE expenses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE budgets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE payments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE emi_plans ENABLE ROW LEVEL SECURITY;
+ALTER TABLE emi_payments ENABLE ROW LEVEL SECURITY;
 
 -- Allow Service Role to perform all operations
 DO $$
@@ -160,5 +195,11 @@ BEGIN
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'service_role_all_payments') THEN
     CREATE POLICY service_role_all_payments ON payments FOR ALL USING (auth.role() = 'service_role');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'service_role_all_emi_plans') THEN
+    CREATE POLICY service_role_all_emi_plans ON emi_plans FOR ALL USING (auth.role() = 'service_role');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'service_role_all_emi_payments') THEN
+    CREATE POLICY service_role_all_emi_payments ON emi_payments FOR ALL USING (auth.role() = 'service_role');
   END IF;
 END $$;

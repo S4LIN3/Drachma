@@ -191,6 +191,11 @@ function isValidDate(dateStr) {
   return /^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim());
 }
 
+function isValidMonth(monthStr) {
+  if (typeof monthStr !== 'string') return false;
+  return /^\d{4}-\d{2}$/.test(monthStr.trim());
+}
+
 function isValidId(idStr) {
   if (typeof idStr !== 'string') return false;
   return /^[a-zA-Z0-9_-]{1,100}$/.test(idStr.trim());
@@ -1229,6 +1234,8 @@ export async function handleApiRequest(req, res, next) {
         { sql: 'DELETE FROM recurring_items WHERE user_id = ?', args: [userId] },
         { sql: 'DELETE FROM budgets WHERE user_id = ?', args: [userId] },
         { sql: 'DELETE FROM payments WHERE user_id = ?', args: [userId] },
+        { sql: 'DELETE FROM emi_payments WHERE user_id = ?', args: [userId] },
+        { sql: 'DELETE FROM emi_plans WHERE user_id = ?', args: [userId] },
       ], 'write');
 
       broadcastEvent(userId, 'DATA_CLEARED', {});
@@ -1371,6 +1378,190 @@ export async function handleApiRequest(req, res, next) {
     } catch (err) {
       console.error('Error deleting payment:', err);
       return sendJson(res, 500, { success: false, error: 'Failed to revert payment record' });
+    }
+  }
+
+  // POST /emi/plan
+  if (path === '/emi/plan' && method === 'POST') {
+    try {
+      const body = await parseJsonBody(req);
+      const id = body.id ? sanitizeInput(body.id, 100) : `emi-default-${userId}`;
+      const name = sanitizeInput(body.name, 120) || 'Monthly EMI';
+      const monthlyAmount = Number(body.monthlyAmount);
+      const totalMonths = parseInt(body.totalMonths, 10);
+      const startMonth = sanitizeInput(body.startMonth, 7);
+      const syncToExpenses = body.syncToExpenses === false ? 0 : 1;
+
+      if (!isValidId(id) || !isValidMonth(startMonth)) {
+        return sendJson(res, 400, { success: false, error: 'Valid EMI plan ID and startMonth (YYYY-MM) required' });
+      }
+      if (!Number.isFinite(monthlyAmount) || monthlyAmount <= 0 || monthlyAmount > 10000000) {
+        return sendJson(res, 400, { success: false, error: 'Monthly EMI amount must be positive' });
+      }
+      if (!Number.isInteger(totalMonths) || totalMonths < 1 || totalMonths > 360) {
+        return sendJson(res, 400, { success: false, error: 'Total months must be between 1 and 360' });
+      }
+
+      const now = new Date().toISOString();
+      const existingRes = await db.execute({
+        sql: 'SELECT id, created_at FROM emi_plans WHERE id = ? AND user_id = ?',
+        args: [id, userId],
+      });
+
+      if (existingRes.rows.length > 0) {
+        await db.execute({
+          sql: `UPDATE emi_plans
+                SET name = ?, monthly_amount = ?, total_months = ?, start_month = ?, sync_to_expenses = ?, updated_at = ?
+                WHERE id = ? AND user_id = ?`,
+          args: [name, monthlyAmount, totalMonths, startMonth, syncToExpenses, now, id, userId],
+        });
+      } else {
+        await db.execute({
+          sql: `INSERT INTO emi_plans (id, name, monthly_amount, total_months, start_month, sync_to_expenses, created_at, updated_at, user_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          args: [id, name, monthlyAmount, totalMonths, startMonth, syncToExpenses, now, now, userId],
+        });
+      }
+
+      const savedPlan = {
+        id,
+        name,
+        monthlyAmount,
+        totalMonths,
+        startMonth,
+        syncToExpenses: syncToExpenses === 1,
+        createdAt: existingRes.rows[0]?.created_at ? String(existingRes.rows[0].created_at) : now,
+        updatedAt: now,
+      };
+      broadcastEvent(userId, 'EMI_PLAN_SAVED', savedPlan);
+      return sendJson(res, 200, { success: true, data: savedPlan });
+    } catch (err) {
+      if (err.message === 'PAYLOAD_TOO_LARGE') return sendJson(res, 413, { success: false, error: 'Payload too large' });
+      if (err.message === 'INVALID_JSON') return sendJson(res, 400, { success: false, error: 'Malformed JSON payload' });
+      console.error('Error saving EMI plan:', err);
+      return sendJson(res, 500, { success: false, error: 'Failed to save EMI plan' });
+    }
+  }
+
+  // POST /emi/mark-paid
+  if (path === '/emi/mark-paid' && method === 'POST') {
+    try {
+      const body = await parseJsonBody(req);
+      const emiPlanId = sanitizeInput(body.emiPlanId, 100);
+      const installmentNumber = parseInt(body.installmentNumber, 10);
+      const paidDate = isValidDate(body.paidDate) ? sanitizeInput(body.paidDate, 10) : new Date().toISOString().slice(0, 10);
+      const notes = sanitizeInput(body.notes, 500);
+
+      if (!isValidId(emiPlanId) || !Number.isInteger(installmentNumber) || installmentNumber < 1) {
+        return sendJson(res, 400, { success: false, error: 'Valid emiPlanId and installmentNumber required' });
+      }
+
+      const planRes = await db.execute({
+        sql: 'SELECT * FROM emi_plans WHERE id = ? AND user_id = ?',
+        args: [emiPlanId, userId],
+      });
+      const planRow = planRes.rows[0];
+      if (!planRow) {
+        return sendJson(res, 404, { success: false, error: 'EMI plan not found' });
+      }
+
+      const totalMonths = Number(planRow.total_months) || 24;
+      if (installmentNumber > totalMonths) {
+        return sendJson(res, 400, { success: false, error: `Installment number cannot exceed ${totalMonths}` });
+      }
+
+      const existingPay = await db.execute({
+        sql: 'SELECT id FROM emi_payments WHERE emi_plan_id = ? AND installment_number = ? AND user_id = ?',
+        args: [emiPlanId, installmentNumber, userId],
+      });
+      if (existingPay.rows.length > 0) {
+        return sendJson(res, 409, { success: false, error: `EMI installment #${installmentNumber} is already marked paid` });
+      }
+
+      // Compute dueMonth (YYYY-MM) from planRow.start_month + (installmentNumber - 1)
+      const [sy, sm] = String(planRow.start_month).split('-').map(Number);
+      const dueDateObj = new Date(sy, (sm || 1) - 1 + (installmentNumber - 1), 1);
+      const dueMonth = `${dueDateObj.getFullYear()}-${String(dueDateObj.getMonth() + 1).padStart(2, '0')}`;
+
+      const amount = Number(planRow.monthly_amount) || 5272;
+      const now = new Date().toISOString();
+      const paymentId = `emipay-${crypto.randomUUID()}`;
+      const syncToExpenses = Number(planRow.sync_to_expenses) === 1 || planRow.sync_to_expenses === true;
+
+      const statements = [];
+      let expenseId = '';
+      if (syncToExpenses) {
+        expenseId = `exp-emi-${crypto.randomUUID()}`;
+        const expenseDate = paidDate.startsWith(dueMonth) ? paidDate : `${dueMonth}-01`;
+        const expenseDesc = `${String(planRow.name)} · EMI ${installmentNumber}/${totalMonths}`;
+        const expenseNotes = notes || (expenseDate !== paidDate ? `Paid on ${paidDate}` : '');
+        statements.push({
+          sql: `INSERT INTO expenses (id, date, month, description, category, unit_price, quantity, total_amount, notes, attachment, created_at, updated_at, user_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          args: [expenseId, expenseDate, dueMonth, expenseDesc, 'bills', amount, 1, amount, expenseNotes, '', now, now, userId],
+        });
+      }
+
+      statements.push({
+        sql: `INSERT INTO emi_payments (id, emi_plan_id, installment_number, due_month, amount, paid_date, expense_id, notes, created_at, updated_at, user_id)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: [paymentId, emiPlanId, installmentNumber, dueMonth, amount, paidDate, expenseId, notes, now, now, userId],
+      });
+
+      await db.batch(statements, 'write');
+
+      const newPayment = {
+        id: paymentId,
+        emiPlanId,
+        installmentNumber,
+        dueMonth,
+        amount,
+        paidDate,
+        expenseId,
+        notes,
+        createdAt: now,
+        updatedAt: now,
+      };
+      broadcastEvent(userId, 'EMI_PAID', newPayment);
+      return sendJson(res, 200, { success: true, data: newPayment });
+    } catch (err) {
+      if (err.message === 'PAYLOAD_TOO_LARGE') return sendJson(res, 413, { success: false, error: 'Payload too large' });
+      if (err.message === 'INVALID_JSON') return sendJson(res, 400, { success: false, error: 'Malformed JSON payload' });
+      console.error('Error marking EMI paid:', err);
+      return sendJson(res, 500, { success: false, error: 'Failed to mark EMI installment paid' });
+    }
+  }
+
+  // DELETE /emi/payments/:id
+  const deleteEmiMatch = path.match(/^\/emi\/payments\/([a-zA-Z0-9_-]{1,100})$/);
+  if (deleteEmiMatch && method === 'DELETE') {
+    try {
+      const paymentId = deleteEmiMatch[1];
+      const payRes = await db.execute({
+        sql: 'SELECT * FROM emi_payments WHERE id = ? AND user_id = ?',
+        args: [paymentId, userId],
+      });
+      const row = payRes.rows[0];
+      if (!row) {
+        return sendJson(res, 404, { success: false, error: 'EMI payment record not found' });
+      }
+
+      const statements = [
+        { sql: 'DELETE FROM emi_payments WHERE id = ? AND user_id = ?', args: [paymentId, userId] },
+      ];
+      if (row.expense_id) {
+        statements.push({
+          sql: 'DELETE FROM expenses WHERE id = ? AND user_id = ?',
+          args: [String(row.expense_id), userId],
+        });
+      }
+
+      await db.batch(statements, 'write');
+      broadcastEvent(userId, 'EMI_REVERTED', { id: paymentId });
+      return sendJson(res, 200, { success: true, data: { id: paymentId, expenseId: row.expense_id || '' } });
+    } catch (err) {
+      console.error('Error reverting EMI payment:', err);
+      return sendJson(res, 500, { success: false, error: 'Failed to revert EMI payment' });
     }
   }
 

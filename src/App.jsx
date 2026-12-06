@@ -11,6 +11,7 @@ import { SmartQuickInputBar } from './components/SmartQuickInputBar';
 import { BudgetingModal } from './components/BudgetingModal';
 import { ReceiptLightboxModal } from './components/ReceiptLightboxModal';
 import { LunchPaymentModal } from './components/Modals/LunchPaymentModal';
+import { EmiPaymentModal } from './components/Modals/EmiPaymentModal';
 import { Calendar } from './components/Calendar';
 import { DailyPanel } from './components/DailyPanel';
 import { MobileQuickEntryView } from './components/MobileQuickEntryView';
@@ -42,6 +43,8 @@ function AppInner() {
     expenses,
     budgets,
     payments,
+    emiPlans,
+    emiPayments,
     settings,
     monthlyStats,
     selectedDateStats,
@@ -62,6 +65,9 @@ function AppInner() {
     saveBudget,
     markMealsAsPaid,
     deletePayment,
+    saveEmiPlan,
+    markEmiPaid,
+    revertEmiPayment,
     runMaintenance,
     updateSettings,
     exportData,
@@ -102,6 +108,7 @@ function AppInner() {
   const [isMobileDailyModalOpen, setIsMobileDailyModalOpen] = useState(false);
   const [isLunchPaymentModalOpen, setIsLunchPaymentModalOpen] = useState(false);
   const [selectedPaymentItemId, setSelectedPaymentItemId] = useState(null);
+  const [isEmiModalOpen, setIsEmiModalOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isYearlyReportOpen, setIsYearlyReportOpen] = useState(false);
 
@@ -278,6 +285,7 @@ function AppInner() {
           onSwitchToDashboard={() => setIsMobileQuickMode(false)}
           onOpenSettings={() => setIsSettingsOpen(true)}
           onOpenProfile={() => setIsProfileOpen(true)}
+          onOpenEmiModal={() => setIsEmiModalOpen(true)}
           theme={settings.theme}
           onToggleTheme={toggleTheme}
         />
@@ -297,6 +305,17 @@ function AppInner() {
         />
 
         <UserProfileModal isOpen={isProfileOpen} onClose={() => setIsProfileOpen(false)} />
+
+        <EmiPaymentModal
+          isOpen={isEmiModalOpen}
+          emiPlans={emiPlans}
+          emiPayments={emiPayments}
+          currency="INR"
+          onSavePlan={saveEmiPlan}
+          onMarkPaid={markEmiPaid}
+          onRevertPayment={revertEmiPayment}
+          onClose={() => setIsEmiModalOpen(false)}
+        />
 
         <ConfirmationModal
           isOpen={confirmConfig.isOpen}
@@ -325,6 +344,7 @@ function AppInner() {
         onOpenAddExpense={() => handleOpenAddExpense()}
         onOpenRecurringPanel={() => setIsRecurringPanelOpen(true)}
         onOpenMarkAsPaid={(itemId) => handleOpenMarkAsPaid(itemId)}
+        onOpenEmiModal={() => setIsEmiModalOpen(true)}
         onOpenSettings={() => setIsSettingsOpen(true)}
         activeView={activeView}
         setActiveView={setActiveView}
@@ -489,6 +509,17 @@ function AppInner() {
         onClose={() => setIsLunchPaymentModalOpen(false)}
         onMarkAsPaid={markMealsAsPaid}
         onDeletePayment={deletePayment}
+      />
+
+      <EmiPaymentModal
+        isOpen={isEmiModalOpen}
+        emiPlans={emiPlans}
+        emiPayments={emiPayments}
+        currency="INR"
+        onSavePlan={saveEmiPlan}
+        onMarkPaid={markEmiPaid}
+        onRevertPayment={revertEmiPayment}
+        onClose={() => setIsEmiModalOpen(false)}
       />
 
       <MonthPickerModal

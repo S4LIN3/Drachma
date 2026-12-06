@@ -209,6 +209,53 @@ export async function dbDeletePayment(paymentId) {
   return data;
 }
 
+export async function dbSaveEmiPlan(planData) {
+  const res = await fetch(`${API_BASE}/emi/plan`, {
+    method: 'POST',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(planData),
+  });
+  if (res.status === 401) { handleUnauthorized(res); throw new Error('Unauthorized'); }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to save EMI plan');
+  }
+  const json = await res.json();
+  notifyLocalSync('EMI_PLAN_SAVED', json.data);
+  return json.data;
+}
+
+export async function dbMarkEmiPaid({ emiPlanId, installmentNumber, paidDate, notes }) {
+  const res = await fetch(`${API_BASE}/emi/mark-paid`, {
+    method: 'POST',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ emiPlanId, installmentNumber, paidDate, notes }),
+  });
+  if (res.status === 401) { handleUnauthorized(res); throw new Error('Unauthorized'); }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to mark EMI installment paid');
+  }
+  const json = await res.json();
+  notifyLocalSync('EMI_PAID', json.data);
+  return json.data;
+}
+
+export async function dbDeleteEmiPayment(paymentId) {
+  const res = await fetch(`${API_BASE}/emi/payments/${paymentId}`, {
+    method: 'DELETE',
+    headers: getAuthHeaders(),
+  });
+  if (res.status === 401) { handleUnauthorized(res); throw new Error('Unauthorized'); }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to revert EMI payment');
+  }
+  const json = await res.json();
+  notifyLocalSync('EMI_REVERTED', { id: paymentId });
+  return json.data;
+}
+
 export async function dbRunMaintenance() {
   const res = await fetch(`${API_BASE}/maintenance`, {
     method: 'POST',

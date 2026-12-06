@@ -282,6 +282,31 @@ export async function initDatabase() {
             updated_at TEXT,
             user_id TEXT
           )`,
+          `CREATE TABLE IF NOT EXISTS emi_plans (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            monthly_amount DOUBLE PRECISION NOT NULL,
+            total_months INTEGER NOT NULL DEFAULT 24,
+            start_month TEXT NOT NULL,
+            sync_to_expenses INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT,
+            updated_at TEXT,
+            user_id TEXT
+          )`,
+          `CREATE TABLE IF NOT EXISTS emi_payments (
+            id TEXT PRIMARY KEY,
+            emi_plan_id TEXT NOT NULL,
+            installment_number INTEGER NOT NULL,
+            due_month TEXT NOT NULL,
+            amount DOUBLE PRECISION NOT NULL,
+            paid_date TEXT NOT NULL,
+            expense_id TEXT DEFAULT '',
+            notes TEXT DEFAULT '',
+            created_at TEXT,
+            updated_at TEXT,
+            user_id TEXT,
+            CONSTRAINT uq_emi_payment_plan_inst_user UNIQUE (emi_plan_id, installment_number, user_id)
+          )`,
         ];
         for (const sql of tables) {
           try { await db.execute(sql); } catch (_) {}
@@ -391,6 +416,37 @@ export async function initDatabase() {
           );`,
           args: [],
         },
+        {
+          sql: `CREATE TABLE IF NOT EXISTS emi_plans (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            monthly_amount REAL NOT NULL,
+            total_months INTEGER NOT NULL DEFAULT 24,
+            start_month TEXT NOT NULL,
+            sync_to_expenses INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT,
+            updated_at TEXT,
+            user_id TEXT
+          );`,
+          args: [],
+        },
+        {
+          sql: `CREATE TABLE IF NOT EXISTS emi_payments (
+            id TEXT PRIMARY KEY,
+            emi_plan_id TEXT NOT NULL,
+            installment_number INTEGER NOT NULL,
+            due_month TEXT NOT NULL,
+            amount REAL NOT NULL,
+            paid_date TEXT NOT NULL,
+            expense_id TEXT DEFAULT '',
+            notes TEXT DEFAULT '',
+            created_at TEXT,
+            updated_at TEXT,
+            user_id TEXT,
+            UNIQUE(emi_plan_id, installment_number, user_id)
+          );`,
+          args: [],
+        },
       ], 'write');
     }
 
@@ -409,13 +465,15 @@ export async function getAllData(userId) {
 
   if (!userId) throw new Error('userId required for getAllData');
 
-  const [recRes, mealRes, expRes, budgetRes, setRes, payRes] = await Promise.all([
+  const [recRes, mealRes, expRes, budgetRes, setRes, payRes, emiPlanRes, emiPayRes] = await Promise.all([
     db.execute({ sql: 'SELECT * FROM recurring_items WHERE user_id = ?', args: [userId] }),
     db.execute({ sql: 'SELECT * FROM meal_tracker WHERE user_id = ? ORDER BY date ASC', args: [userId] }),
     db.execute({ sql: 'SELECT * FROM expenses WHERE user_id = ? ORDER BY date DESC', args: [userId] }),
     db.execute({ sql: 'SELECT * FROM budgets WHERE user_id = ?', args: [userId] }),
     db.execute({ sql: 'SELECT * FROM settings WHERE user_id = ?', args: [userId] }),
     db.execute({ sql: 'SELECT * FROM payments WHERE user_id = ? ORDER BY payment_date DESC, created_at DESC', args: [userId] }),
+    db.execute({ sql: 'SELECT * FROM emi_plans WHERE user_id = ? ORDER BY created_at ASC', args: [userId] }),
+    db.execute({ sql: 'SELECT * FROM emi_payments WHERE user_id = ? ORDER BY installment_number ASC', args: [userId] }),
   ]);
 
   let recurringRows = recRes.rows;
@@ -517,7 +575,66 @@ export async function getAllData(userId) {
     updatedAt: p.updated_at ? String(p.updated_at) : null,
   }));
 
-  return { recurringItems, mealTracker, expenses, budgets, settings, payments };
+  let emiPlanRows = emiPlanRes.rows;
+  if (emiPlanRows.length === 0) {
+    const startMonth = formatMonthStr(null, new Date());
+    const now = new Date().toISOString();
+    const defaultEmiPlan = {
+      id: `emi-default-${userId}`,
+      name: 'Monthly EMI',
+      monthly_amount: 5272,
+      total_months: 24,
+      start_month: startMonth,
+      sync_to_expenses: 1,
+      created_at: now,
+      updated_at: now,
+      user_id: userId,
+    };
+    try {
+      await db.execute({
+        sql: `INSERT OR IGNORE INTO emi_plans (id, name, monthly_amount, total_months, start_month, sync_to_expenses, created_at, updated_at, user_id)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: [
+          defaultEmiPlan.id,
+          defaultEmiPlan.name,
+          defaultEmiPlan.monthly_amount,
+          defaultEmiPlan.total_months,
+          defaultEmiPlan.start_month,
+          defaultEmiPlan.sync_to_expenses,
+          defaultEmiPlan.created_at,
+          defaultEmiPlan.updated_at,
+          userId,
+        ],
+      });
+      emiPlanRows = [defaultEmiPlan];
+    } catch (_) {}
+  }
+
+  const emiPlans = emiPlanRows.map((p) => ({
+    id: String(p.id),
+    name: String(p.name || 'Monthly EMI'),
+    monthlyAmount: Number(p.monthly_amount) || 5272,
+    totalMonths: Number(p.total_months) || 24,
+    startMonth: formatMonthStr(p.start_month, new Date()),
+    syncToExpenses: Number(p.sync_to_expenses) === 1 || p.sync_to_expenses === true,
+    createdAt: p.created_at ? String(p.created_at) : null,
+    updatedAt: p.updated_at ? String(p.updated_at) : null,
+  }));
+
+  const emiPayments = emiPayRes.rows.map((p) => ({
+    id: String(p.id),
+    emiPlanId: String(p.emi_plan_id),
+    installmentNumber: Number(p.installment_number) || 1,
+    dueMonth: formatMonthStr(p.due_month),
+    amount: Number(p.amount) || 0,
+    paidDate: formatDateStr(p.paid_date),
+    expenseId: p.expense_id ? String(p.expense_id) : '',
+    notes: p.notes ? String(p.notes) : '',
+    createdAt: p.created_at ? String(p.created_at) : null,
+    updatedAt: p.updated_at ? String(p.updated_at) : null,
+  }));
+
+  return { recurringItems, mealTracker, expenses, budgets, settings, payments, emiPlans, emiPayments };
 }
 
 /**
@@ -628,12 +745,14 @@ export async function runDatabaseMaintenance(userId = null) {
 
   try {
     if (userId) {
-      const [recC, mealC, expC, bgtC, payC] = await Promise.all([
+      const [recC, mealC, expC, bgtC, payC, emiPlanC, emiPayC] = await Promise.all([
         db.execute({ sql: 'SELECT COUNT(*) as count FROM recurring_items WHERE user_id = ?', args: [userId] }),
         db.execute({ sql: 'SELECT COUNT(*) as count FROM meal_tracker WHERE user_id = ?', args: [userId] }),
         db.execute({ sql: 'SELECT COUNT(*) as count FROM expenses WHERE user_id = ?', args: [userId] }),
         db.execute({ sql: 'SELECT COUNT(*) as count FROM budgets WHERE user_id = ?', args: [userId] }),
         db.execute({ sql: 'SELECT COUNT(*) as count FROM payments WHERE user_id = ?', args: [userId] }),
+        db.execute({ sql: 'SELECT COUNT(*) as count FROM emi_plans WHERE user_id = ?', args: [userId] }),
+        db.execute({ sql: 'SELECT COUNT(*) as count FROM emi_payments WHERE user_id = ?', args: [userId] }),
       ]);
 
       results.recordsCount = {
@@ -642,14 +761,18 @@ export async function runDatabaseMaintenance(userId = null) {
         expenses: Number(expC.rows[0]?.count || 0),
         budgets: Number(bgtC.rows[0]?.count || 0),
         payments: Number(payC.rows[0]?.count || 0),
+        emiPlans: Number(emiPlanC.rows[0]?.count || 0),
+        emiPayments: Number(emiPayC.rows[0]?.count || 0),
       };
     } else {
-      const [recC, mealC, expC, bgtC, payC, usrC] = await Promise.all([
+      const [recC, mealC, expC, bgtC, payC, emiPlanC, emiPayC, usrC] = await Promise.all([
         db.execute('SELECT COUNT(*) as count FROM recurring_items'),
         db.execute('SELECT COUNT(*) as count FROM meal_tracker'),
         db.execute('SELECT COUNT(*) as count FROM expenses'),
         db.execute('SELECT COUNT(*) as count FROM budgets'),
         db.execute('SELECT COUNT(*) as count FROM payments'),
+        db.execute('SELECT COUNT(*) as count FROM emi_plans'),
+        db.execute('SELECT COUNT(*) as count FROM emi_payments'),
         db.execute('SELECT COUNT(*) as count FROM users'),
       ]);
 
@@ -660,6 +783,8 @@ export async function runDatabaseMaintenance(userId = null) {
         expenses: Number(expC.rows[0]?.count || 0),
         budgets: Number(bgtC.rows[0]?.count || 0),
         payments: Number(payC.rows[0]?.count || 0),
+        emiPlans: Number(emiPlanC.rows[0]?.count || 0),
+        emiPayments: Number(emiPayC.rows[0]?.count || 0),
       };
     }
   } catch (err) {

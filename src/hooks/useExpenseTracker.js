@@ -16,6 +16,9 @@ import {
   dbDeleteBudget,
   dbMarkMealsAsPaid,
   dbDeletePayment,
+  dbSaveEmiPlan,
+  dbMarkEmiPaid,
+  dbDeleteEmiPayment,
   dbRunMaintenance,
   dbClearAll, 
   subscribeToDbSync 
@@ -30,6 +33,8 @@ export const useExpenseTracker = (addToast) => {
   const [expenses, setExpenses] = useState([]);
   const [budgets, setBudgets] = useState([]);
   const [payments, setPayments] = useState([]);
+  const [emiPlans, setEmiPlans] = useState([]);
+  const [emiPayments, setEmiPayments] = useState([]);
   const [settings, setSettings] = useState({
     theme: 'light',
     currency: 'INR',
@@ -58,6 +63,8 @@ export const useExpenseTracker = (addToast) => {
         }
         if (Array.isArray(dbData.budgets)) setBudgets(dbData.budgets);
         if (Array.isArray(dbData.payments)) setPayments(dbData.payments);
+        if (Array.isArray(dbData.emiPlans)) setEmiPlans(dbData.emiPlans);
+        if (Array.isArray(dbData.emiPayments)) setEmiPayments(dbData.emiPayments);
         if (dbData.settings && Object.keys(dbData.settings).length > 0) {
           setSettings(prev => ({ ...prev, ...dbData.settings }));
         }
@@ -564,6 +571,8 @@ export const useExpenseTracker = (addToast) => {
       setExpenses([]);
       setBudgets([]);
       setPayments([]);
+      setEmiPayments([]);
+      await reloadFromDb();
       if (addToast) addToast('All database records cleared', 'info');
     } catch (err) {
       console.error('Clear data error:', err);
@@ -596,6 +605,46 @@ export const useExpenseTracker = (addToast) => {
     }
   }, [addToast, reloadFromDb]);
 
+  const saveEmiPlan = useCallback(async (planData) => {
+    try {
+      const saved = await dbSaveEmiPlan(planData);
+      await reloadFromDb();
+      if (addToast) addToast('EMI schedule updated', 'success');
+      return saved;
+    } catch (err) {
+      console.error('Failed to save EMI plan:', err);
+      if (addToast) addToast(err.message || 'Failed to save EMI schedule', 'error');
+      throw err;
+    }
+  }, [addToast, reloadFromDb]);
+
+  const markEmiPaid = useCallback(async ({ emiPlanId, installmentNumber, paidDate, notes }) => {
+    try {
+      const created = await dbMarkEmiPaid({ emiPlanId, installmentNumber, paidDate, notes });
+      await reloadFromDb();
+      if (addToast) {
+        addToast(`EMI #${installmentNumber} marked paid`, 'success');
+      }
+      return created;
+    } catch (err) {
+      console.error('Failed to mark EMI paid:', err);
+      if (addToast) addToast(err.message || 'Failed to mark EMI paid', 'error');
+      throw err;
+    }
+  }, [addToast, reloadFromDb]);
+
+  const revertEmiPayment = useCallback(async (paymentId) => {
+    try {
+      await dbDeleteEmiPayment(paymentId);
+      await reloadFromDb();
+      if (addToast) addToast('EMI payment reverted', 'info');
+    } catch (err) {
+      console.error('Failed to revert EMI payment:', err);
+      if (addToast) addToast(err.message || 'Failed to revert EMI payment', 'error');
+      throw err;
+    }
+  }, [addToast, reloadFromDb]);
+
   const runMaintenance = useCallback(async () => {
     try {
       const results = await dbRunMaintenance();
@@ -620,6 +669,8 @@ export const useExpenseTracker = (addToast) => {
     expenses,
     budgets,
     payments,
+    emiPlans,
+    emiPayments,
     settings,
     monthlyStats,
     selectedDateStats,
@@ -640,6 +691,9 @@ export const useExpenseTracker = (addToast) => {
     saveBudget,
     markMealsAsPaid,
     deletePayment,
+    saveEmiPlan,
+    markEmiPaid,
+    revertEmiPayment,
     runMaintenance,
     updateSettings,
     exportData,

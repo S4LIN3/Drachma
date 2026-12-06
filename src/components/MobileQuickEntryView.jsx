@@ -18,6 +18,7 @@ import {
   User,
   LogOut,
   Settings,
+  Landmark,
 } from 'lucide-react';
 import {
   Button,
@@ -50,6 +51,7 @@ export const MobileQuickEntryView = ({
   onSwitchToDashboard,
   onOpenSettings,
   onOpenProfile,
+  onOpenEmiModal,
   theme,
   onToggleTheme,
 }) => {
@@ -149,6 +151,9 @@ export const MobileQuickEntryView = ({
               icon: LayoutDashboard,
               onClick: onSwitchToDashboard,
             },
+            ...(onOpenEmiModal
+              ? [{ id: 'emi', label: 'EMI payments', icon: Landmark, onClick: onOpenEmiModal }]
+              : []),
             {
               id: 'theme',
               label: theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode',

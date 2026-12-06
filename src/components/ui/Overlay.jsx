@@ -155,12 +155,12 @@ function OverlayShell({
 
       {(footer || footerLeft) && (
         <div
-          className={`h-14 px-6 shrink-0 flex items-center ${
+          className={`min-h-[56px] py-2 sm:py-0 sm:h-14 px-4 sm:px-6 shrink-0 flex flex-wrap items-center ${
             footerLeft ? 'justify-between' : 'justify-end'
           } gap-2 ${hasBottomHairline ? 'border-t border-hairline' : ''}`}
         >
-          {footerLeft ? <div className="text-label text-ink-tertiary">{footerLeft}</div> : null}
-          <div className="flex items-center justify-end gap-2">{footer}</div>
+          {footerLeft ? <div className="text-label text-ink-tertiary min-w-0">{footerLeft}</div> : null}
+          <div className="flex flex-wrap items-center justify-end gap-2 ml-auto">{footer}</div>
         </div>
       )}
     </>
