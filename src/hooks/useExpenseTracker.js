@@ -1,10 +1,11 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { loadStoredData, saveStoredData, clearAllData, exportDataAsJSON } from '../utils/storage';
 import { getCurrentMonthKey, getAdjacentMonthKey, getTodayDateStr, normalizeDateStr } from '../utils/dateHelpers';
 import { calculateMonthlyTotals, calculateDailyTotals } from '../utils/calculations';
 import { 
   fetchDbData, 
   dbToggleMeal, 
+  dbBulkMarkMeals,
   dbSaveMealNotes, 
   dbSaveExpense, 
   dbDeleteExpense, 
@@ -41,10 +42,18 @@ export const useExpenseTracker = (addToast) => {
     notificationsEnabled: true,
   });
 
+  const activeMutationsRef = useRef(0);
+  const mutationVersionRef = useRef(0);
+
   // Reload data from Database helper
   const reloadFromDb = useCallback(async () => {
+    if (activeMutationsRef.current > 0) return;
+    const startVersion = mutationVersionRef.current;
     try {
       const dbData = await fetchDbData();
+      if (activeMutationsRef.current > 0 || mutationVersionRef.current !== startVersion) {
+        return;
+      }
       if (dbData) {
         if (Array.isArray(dbData.recurringItems)) setRecurringItems(dbData.recurringItems);
         if (Array.isArray(dbData.mealTracker)) {
@@ -215,10 +224,100 @@ export const useExpenseTracker = (addToast) => {
     });
 
     // 2. Persist to DB
-    dbToggleMeal(cleanDate, recurringItemId).catch(err => {
-      console.error('Failed to sync meal toggle to DB:', err);
+    activeMutationsRef.current += 1;
+    mutationVersionRef.current += 1;
+    dbToggleMeal(cleanDate, recurringItemId)
+      .catch(err => {
+        console.error('Failed to sync meal toggle to DB:', err);
+        reloadFromDb();
+      })
+      .finally(() => {
+        activeMutationsRef.current = Math.max(0, activeMutationsRef.current - 1);
+      });
+  }, [reloadFromDb]);
+
+  const bulkMarkMeals = useCallback(async ({ startDate, endDate, recurringItemIds, action = 'mark' }) => {
+    const cleanStart = normalizeDateStr(startDate);
+    const cleanEnd = normalizeDateStr(endDate);
+    const markValue = action !== 'unmark';
+
+    const [sy, sm, sd] = cleanStart.split('-').map(Number);
+    const [ey, em, ed] = cleanEnd.split('-').map(Number);
+    const startUtc = Date.UTC(sy, sm - 1, sd);
+    const endUtc = Date.UTC(ey, em - 1, ed);
+    const dayCount = Math.round((endUtc - startUtc) / 86400000) + 1;
+
+    const targetDates = [];
+    for (let i = 0; i < dayCount; i++) {
+      targetDates.push(new Date(startUtc + i * 86400000).toISOString().slice(0, 10));
+    }
+
+    // 1. Optimistic UI update
+    const now = new Date().toISOString();
+    setMealTracker((prev) => {
+      const byDate = new Map(prev.map((entry) => [normalizeDateStr(entry.date), entry]));
+
+      for (const dateStr of targetDates) {
+        const existing = byDate.get(dateStr);
+        if (existing) {
+          const updatedMeals = { ...(existing.mealsMarked || {}) };
+          for (const id of recurringItemIds) {
+            updatedMeals[id] = markValue;
+          }
+          const hasAnyMealMarked = Object.values(updatedMeals).some(Boolean);
+          if (!hasAnyMealMarked && !existing.notes) {
+            byDate.delete(dateStr);
+          } else {
+            byDate.set(dateStr, {
+              ...existing,
+              date: dateStr,
+              month: dateStr.slice(0, 7),
+              mealsMarked: updatedMeals,
+              updatedAt: now,
+            });
+          }
+        } else if (markValue) {
+          const mealsMarked = {};
+          for (const id of recurringItemIds) {
+            mealsMarked[id] = true;
+          }
+          byDate.set(dateStr, {
+            id: `meal-track-${dateStr}-${Date.now()}`,
+            date: dateStr,
+            month: dateStr.slice(0, 7),
+            mealsMarked,
+            notes: '',
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+      }
+
+      return Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
     });
-  }, []);
+
+    // 2. Persist to DB (revert via reloadFromDb on error)
+    activeMutationsRef.current += 1;
+    mutationVersionRef.current += 1;
+    let decremented = false;
+    try {
+      return await dbBulkMarkMeals({
+        startDate: cleanStart,
+        endDate: cleanEnd,
+        recurringItemIds,
+        action: markValue ? 'mark' : 'unmark',
+      });
+    } catch (err) {
+      activeMutationsRef.current = Math.max(0, activeMutationsRef.current - 1);
+      decremented = true;
+      await reloadFromDb();
+      throw err;
+    } finally {
+      if (!decremented) {
+        activeMutationsRef.current = Math.max(0, activeMutationsRef.current - 1);
+      }
+    }
+  }, [reloadFromDb]);
 
   const setDayMealNotes = useCallback((dateStr, notes) => {
     const cleanDate = normalizeDateStr(dateStr);
@@ -678,6 +777,7 @@ export const useExpenseTracker = (addToast) => {
     goToNextMonth,
     goToCurrentMonth,
     toggleMealMark,
+    bulkMarkMeals,
     setDayMealNotes,
     addRecurringItem,
     updateRecurringItem,

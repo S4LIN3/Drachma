@@ -11,6 +11,7 @@ import { SmartQuickInputBar } from './components/SmartQuickInputBar';
 import { BudgetingModal } from './components/BudgetingModal';
 import { ReceiptLightboxModal } from './components/ReceiptLightboxModal';
 import { LunchPaymentModal } from './components/Modals/LunchPaymentModal';
+import { BulkMealModal } from './components/Modals/BulkMealModal';
 import { EmiPaymentModal } from './components/Modals/EmiPaymentModal';
 import { Calendar } from './components/Calendar';
 import { DailyPanel } from './components/DailyPanel';
@@ -52,6 +53,7 @@ function AppInner() {
     goToNextMonth,
     goToCurrentMonth,
     toggleMealMark,
+    bulkMarkMeals,
     setDayMealNotes,
     addRecurringItem,
     updateRecurringItem,
@@ -107,6 +109,7 @@ function AppInner() {
   const [isBudgetModalOpen, setIsBudgetModalOpen] = useState(false);
   const [isMobileDailyModalOpen, setIsMobileDailyModalOpen] = useState(false);
   const [isLunchPaymentModalOpen, setIsLunchPaymentModalOpen] = useState(false);
+  const [isBulkMealModalOpen, setIsBulkMealModalOpen] = useState(false);
   const [selectedPaymentItemId, setSelectedPaymentItemId] = useState(null);
   const [isEmiModalOpen, setIsEmiModalOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -344,6 +347,7 @@ function AppInner() {
         onOpenAddExpense={() => handleOpenAddExpense()}
         onOpenRecurringPanel={() => setIsRecurringPanelOpen(true)}
         onOpenMarkAsPaid={(itemId) => handleOpenMarkAsPaid(itemId)}
+        onOpenBulkMealModal={() => setIsBulkMealModalOpen(true)}
         onOpenEmiModal={() => setIsEmiModalOpen(true)}
         onOpenSettings={() => setIsSettingsOpen(true)}
         activeView={activeView}
@@ -391,6 +395,7 @@ function AppInner() {
                 recurringItems={recurringItems}
                 currency="INR"
                 onToggleMeal={toggleMealMark}
+                onOpenBulkMealModal={() => setIsBulkMealModalOpen(true)}
                 onOpenAddExpense={(dateStr) => handleOpenAddExpense(dateStr)}
                 onEditExpense={handleOpenEditExpense}
                 onDeleteExpense={handleDeleteExpenseDirect}
@@ -450,6 +455,7 @@ function AppInner() {
             recurringItems={recurringItems}
             currency="INR"
             onToggleMeal={toggleMealMark}
+            onOpenBulkMealModal={() => setIsBulkMealModalOpen(true)}
             onOpenAddExpense={(dateStr) => handleOpenAddExpense(dateStr)}
             onEditExpense={handleOpenEditExpense}
             onDeleteExpense={handleDeleteExpenseDirect}
@@ -509,6 +515,24 @@ function AppInner() {
         onClose={() => setIsLunchPaymentModalOpen(false)}
         onMarkAsPaid={markMealsAsPaid}
         onDeletePayment={deletePayment}
+      />
+
+      <BulkMealModal
+        isOpen={isBulkMealModalOpen}
+        recurringItems={recurringItems}
+        selectedDate={selectedDate}
+        currency="INR"
+        onClose={() => setIsBulkMealModalOpen(false)}
+        onBulkMark={async (payload) => {
+          const res = await bulkMarkMeals(payload);
+          addToast(
+            payload.action === 'unmark'
+              ? `Unmarked meals across ${payload.startDate} to ${payload.endDate}`
+              : `Marked meals across ${payload.startDate} to ${payload.endDate}`,
+            'success'
+          );
+          return res;
+        }}
       />
 
       <EmiPaymentModal

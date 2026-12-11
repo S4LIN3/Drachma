@@ -12,6 +12,7 @@ export const DailyPanel = ({
   recurringItems = [],
   currency = 'INR',
   onToggleMeal,
+  onOpenBulkMealModal,
   onOpenAddExpense,
   onEditExpense,
   onDeleteExpense,
@@ -98,8 +99,19 @@ export const DailyPanel = ({
 
         {/* Group 1: Meals */}
         <section className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="text-body font-semibold text-ink-primary">Meals</h3>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h3 className="text-body font-semibold text-ink-primary">Meals</h3>
+              {onOpenBulkMealModal && activeRecurringItems.length > 0 && (
+                <button
+                  type="button"
+                  onClick={onOpenBulkMealModal}
+                  className="text-label text-brand hover:underline"
+                >
+                  Bulk mark
+                </button>
+              )}
+            </div>
             <span className="text-body text-ink-secondary tabular-nums">
               {formatCurrency(dailyMealTotal, currency)}
             </span>

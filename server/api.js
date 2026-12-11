@@ -882,6 +882,124 @@ export async function handleApiRequest(req, res, next) {
     }
   }
 
+  // POST /meals/bulk-mark
+  if (path === '/meals/bulk-mark' && method === 'POST') {
+    try {
+      const body = await parseJsonBody(req);
+      const startDate = formatDateStr(sanitizeInput(body.startDate, 10));
+      const endDate = formatDateStr(sanitizeInput(body.endDate, 10));
+      const action = body.action === 'unmark' ? 'unmark' : 'mark';
+      const rawIds = Array.isArray(body.recurringItemIds) ? body.recurringItemIds : [];
+      const recurringItemIds = [...new Set(rawIds.map((id) => sanitizeInput(id, 100)).filter(isValidId))];
+
+      if (!isValidDate(startDate) || !isValidDate(endDate)) {
+        return sendJson(res, 400, { success: false, error: 'Valid startDate and endDate (YYYY-MM-DD) required' });
+      }
+      if (startDate > endDate) {
+        return sendJson(res, 400, { success: false, error: 'Start date must be on or before end date' });
+      }
+      if (recurringItemIds.length === 0 || recurringItemIds.length > 50) {
+        return sendJson(res, 400, { success: false, error: 'At least one valid meal item is required' });
+      }
+
+      const [sy, sm, sd] = startDate.split('-').map(Number);
+      const [ey, em, ed] = endDate.split('-').map(Number);
+      const startUtc = Date.UTC(sy, sm - 1, sd);
+      const endUtc = Date.UTC(ey, em - 1, ed);
+      const dayCount = Math.round((endUtc - startUtc) / 86400000) + 1;
+      if (dayCount < 1 || dayCount > 366) {
+        return sendJson(res, 400, { success: false, error: 'Date range cannot exceed 366 days' });
+      }
+
+      // Verify all recurring items belong to this user
+      const recRows = await db.execute({
+        sql: 'SELECT id FROM recurring_items WHERE user_id = ?',
+        args: [userId],
+      });
+      const ownedIds = new Set(recRows.rows.map((r) => String(r.id)));
+      if (!recurringItemIds.every((id) => ownedIds.has(id))) {
+        return sendJson(res, 404, { success: false, error: 'One or more recurring items not found' });
+      }
+
+      const existingRes = await db.execute({
+        sql: 'SELECT * FROM meal_tracker WHERE user_id = ? AND date >= ? AND date <= ?',
+        args: [userId, startDate, endDate],
+      });
+      const existingByDate = new Map();
+      for (const row of existingRes.rows) {
+        existingByDate.set(formatDateStr(row.date), row);
+      }
+
+      const now = new Date().toISOString();
+      const markValue = action === 'mark';
+      const statements = [];
+      let updatedCount = 0;
+      let deletedCount = 0;
+
+      for (let i = 0; i < dayCount; i++) {
+        const d = new Date(startUtc + i * 86400000);
+        const date = d.toISOString().slice(0, 10);
+        const month = date.slice(0, 7);
+        const existing = existingByDate.get(date);
+
+        if (existing) {
+          const currentMarks = safeJsonParse(existing.meals_marked, {});
+          const updatedMarks = { ...currentMarks };
+          let changed = false;
+          for (const itemId of recurringItemIds) {
+            if (!!updatedMarks[itemId] !== markValue) {
+              updatedMarks[itemId] = markValue;
+              changed = true;
+            }
+          }
+          if (!changed) continue;
+
+          const hasAnyMarked = Object.values(updatedMarks).some(Boolean);
+          if (!hasAnyMarked && !existing.notes) {
+            statements.push({
+              sql: 'DELETE FROM meal_tracker WHERE id = ? AND user_id = ?',
+              args: [existing.id, userId],
+            });
+            deletedCount++;
+          } else {
+            statements.push({
+              sql: 'UPDATE meal_tracker SET meals_marked = ?, updated_at = ? WHERE id = ? AND user_id = ?',
+              args: [JSON.stringify(updatedMarks), now, existing.id, userId],
+            });
+            updatedCount++;
+          }
+        } else if (markValue) {
+          const updatedMarks = {};
+          for (const itemId of recurringItemIds) {
+            updatedMarks[itemId] = true;
+          }
+          const id = `meal-track-${date}-${crypto.randomUUID().slice(0, 8)}`;
+          statements.push({
+            sql: `INSERT INTO meal_tracker (id, date, month, meals_marked, notes, created_at, updated_at, user_id)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            args: [id, date, month, JSON.stringify(updatedMarks), '', now, now, userId],
+          });
+          updatedCount++;
+        }
+      }
+
+      if (statements.length > 0) {
+        await db.batch(statements, 'write');
+      }
+
+      broadcastEvent(userId, 'MEAL_BULK_UPDATED', { startDate, endDate, recurringItemIds, action });
+      return sendJson(res, 200, {
+        success: true,
+        data: { startDate, endDate, action, updatedCount, deletedCount },
+      });
+    } catch (err) {
+      if (err.message === 'PAYLOAD_TOO_LARGE') return sendJson(res, 413, { success: false, error: 'Payload too large' });
+      if (err.message === 'INVALID_JSON') return sendJson(res, 400, { success: false, error: 'Malformed JSON payload' });
+      console.error('Error in /meals/bulk-mark:', err);
+      return sendJson(res, 500, { success: false, error: 'Failed to bulk update meals' });
+    }
+  }
+
   // POST /meals/notes
   if (path === '/meals/notes' && method === 'POST') {
     try {

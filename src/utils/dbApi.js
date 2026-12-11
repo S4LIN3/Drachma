@@ -68,6 +68,19 @@ export async function dbToggleMeal(date, recurringItemId) {
   return data;
 }
 
+export async function dbBulkMarkMeals({ startDate, endDate, recurringItemIds, action = 'mark' }) {
+  const res = await fetch(`${API_BASE}/meals/bulk-mark`, {
+    method: 'POST',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ startDate, endDate, recurringItemIds, action }),
+  });
+  if (res.status === 401) { handleUnauthorized(res); throw new Error('Unauthorized'); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Failed to bulk update meals in database');
+  notifyLocalSync('MEAL_BULK_UPDATED', { startDate, endDate, recurringItemIds, action });
+  return data.data;
+}
+
 export async function dbSaveMealNotes(date, notes) {
   const res = await fetch(`${API_BASE}/meals/notes`, {
     method: 'POST',
