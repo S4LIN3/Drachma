@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { db, initDatabase, getAllData, getYearlyData, runDatabaseMaintenance, formatDateStr, formatMonthStr, safeJsonParse, DEFAULT_USER_ID } from './db.js';
 import { hashPassword, verifyPassword, signToken, extractUserFromRequest } from './auth.js';
+import { handleDrachmaSync } from './sync.js';
 
 // ─── SSE clients (keyed by userId for per-user broadcasts) ──────────────────
 const sseClients = new Map(); // userId -> Set<res>
@@ -480,6 +481,11 @@ export async function handleApiRequest(req, res, next) {
       console.error('Login error:', err);
       return sendJson(res, 500, { success: false, error: 'Login failed' });
     }
+  }
+
+  // POST /drachma/sync (Expo mobile sync endpoint — supports DRACHMA_SYNC_TOKEN or JWT)
+  if (path === '/drachma/sync' && method === 'POST') {
+    return handleDrachmaSync(req, res, { parseJsonBody, sendJson, broadcastEvent });
   }
 
   // ══════════════════════════════════════════════════════════════════════════
